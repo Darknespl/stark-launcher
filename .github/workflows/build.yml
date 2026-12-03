@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build:
@@ -427,7 +428,9 @@ jobs:
 
       - name: Build APK
         working-directory: project
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee /tmp/build.log
 
       - name: Rename APK
         run: cp project/app/build/outputs/apk/debug/app-debug.apk StarkHUD.apk
@@ -444,3 +447,14 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           sleep 3
           gh release create latest StarkHUD.apk --target "$(git rev-parse HEAD)" --title "Stark HUD #${{ github.run_number }}" --notes "Pobierz StarkHUD.apk i zainstaluj na telefonie."
+
+      - name: Report errors
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Build #${{ github.run_number }} failed" > /tmp/err.txt
+          echo '```' >> /tmp/err.txt
+          grep -E "^e: |^w: .*error|error:|What went wrong|Execution failed|AAPT|ERROR" /tmp/build.log | grep -v "^w: " | head -80 >> /tmp/err.txt || true
+          echo '```' >> /tmp/err.txt
+          gh issue create --title "Build #${{ github.run_number }} failed" --body-file /tmp/err.txt || true
