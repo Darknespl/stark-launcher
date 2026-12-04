@@ -19,6 +19,14 @@ Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwieni
 11. **Czarna skrzynka w aucie** – wykrycie mocnego uderzenia, odliczanie, a bez odpowiedzi SMS z lokalizacją do osoby awaryjnej.
 12. **Skan 3D obiektów** – obejście przedmiotu kamerą i hologram w warsztacie (eksperymentalne).
 
+## Jeszcze lepsze
+13. **E.D.I.T.H. – prawdziwe okulary AR** – widok hełmu wyświetlany w okularach AR na USB-C (np. XREAL / VITURE), telefon w kieszeni.
+14. **Nawigacja AR i radar** – strzałki i znaczniki miejsc (sklepy, stacje, przystanki z OpenStreetMap) unoszące się w obrazie z kamery; radar okolicy w HUD.
+15. **Jarvis w uchu (Galaxy Buds)** – przytrzymanie słuchawki budzi Jarvisa, telefon zostaje w kieszeni.
+16. **Skan biometryczny** – puls z palca przyłożonego do aparatu i lampy, animacja „skanu” jak u Starka (orientacyjnie, nie medycznie).
+17. **Sterowanie telewizorem Samsung** – „Jarvis, włącz telewizor / YouTube na TV / głośniej” przez domową sieć.
+18. **Protokół „Dom, słodki dom”** – po powrocie: telewizor, muzyka, powitanie, odczyt wiadomości z dnia.
+
 ## Starsze z listy
 - Kafelek i komendy na Galaxy Watch.
 - Panele: dom (SmartThings), zdrowie (Samsung Health), zdjęcia, przeglądarka.
