@@ -24,7 +24,7 @@ Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwieni
 14. **Nawigacja AR i radar** – strzałki i znaczniki miejsc (sklepy, stacje, przystanki z OpenStreetMap) unoszące się w obrazie z kamery; radar okolicy w HUD.
 15. **Jarvis w uchu (Galaxy Buds)** – przytrzymanie słuchawki budzi Jarvisa, telefon zostaje w kieszeni.
 16. **Skan biometryczny** – puls z palca przyłożonego do aparatu i lampy, animacja „skanu” jak u Starka (orientacyjnie, nie medycznie).
-17. **Sterowanie telewizorem Samsung** – „Jarvis, włącz telewizor / YouTube na TV / głośniej” przez domową sieć.
+17. **Sterowanie telewizorem z Androidem (Android TV / Google TV)** – parowanie kodem z ekranu TV (protokół pilota Google TV), potem „Jarvis, wyłącz telewizor / puść YouTube na TV / głośniej / Netflix” przez domową sieć. Użytkownik nie ma TV Samsung.
 18. **Protokół „Dom, słodki dom”** – po powrocie: telewizor, muzyka, powitanie, odczyt wiadomości z dnia.
 
 ## Starsze z listy
