@@ -1,6 +1,6 @@
 # Stark HUD – lista pomysłów (roadmapa)
 
-Stan: **Mark 29** (terminal łączności SMS w stylu Starka); wcześniej Mark 28 (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
+Stan: **Mark 30** (realistyczny terminal łączności: deszyfrowanie, pełnoekranowa transmisja, kartoteka, dźwięki, paralaksa); wcześniej Mark 28 (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
 Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwienia dostępu) mógł działać.
 
 ## Do zrobienia – priorytet
