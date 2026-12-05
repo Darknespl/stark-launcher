@@ -1,6 +1,6 @@
 # Stark HUD – lista pomysłów (roadmapa)
 
-Stan: **Mark 28** (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
+Stan: **Mark 29** (terminal łączności SMS w stylu Starka); wcześniej Mark 28 (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
 Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwienia dostępu) mógł działać.
 
 ## Do zrobienia – priorytet
@@ -27,7 +27,7 @@ Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwieni
 17. **Sterowanie telewizorem Hisense/VIDAA** – TV użytkownika ma system VIDAA (pilot: aplikacja VIDAA). Plan: (a) Wake-on-LAN = włączanie, (b) DIAL = „puść X na YouTube/Netflix na TV”, (c) wbudowany broker MQTT TV (port 36669, parowanie PIN-em z ekranu) = głośność, wyłączanie, źródła, klawisze; nowsze firmware mogą wymagać certyfikatu klienta – sprawdzić na modelu użytkownika, (d) awaryjnie agent klikający w aplikacji VIDAA. Potrzebny model TV i wersja oprogramowania.
 18. **Protokół „Dom, słodki dom”** – po powrocie: telewizor, muzyka, powitanie, odczyt wiadomości z dnia.
 
-19. **Terminal łączności (wiadomości w stylu Starka)** – własny ekran SMS w HUD: lista rozmów jako hologramy, czytanie i odpisywanie (READ_SMS + SEND_SMS), Jarvis czyta i streszcza, dyktowanie odpowiedzi. Bez RCS (czaty RCS są widoczne tylko w Samsung Messages / Google Messages). Opcjonalnie: wygląd prawdziwej aplikacji przez Good Lock → Theme Park.
+19. ✅ (Mark 29) **Terminal łączności (wiadomości w stylu Starka)** – własny ekran SMS w HUD: lista rozmów jako hologramy, czytanie i odpisywanie (READ_SMS + SEND_SMS), Jarvis czyta i streszcza, dyktowanie odpowiedzi. Bez RCS (czaty RCS są widoczne tylko w Samsung Messages / Google Messages). Opcjonalnie: wygląd prawdziwej aplikacji przez Good Lock → Theme Park.
 
 ## Starsze z listy
 - Kafelek i komendy na Galaxy Watch.
