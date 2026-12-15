@@ -1165,14 +1165,8 @@ class MainActivity : Activity(), HudView.Listener {
         "bluetooth", "ukryte", "powiadomienia", "zablokuj", "jarvis", "panel", "kroki", "help", "pomoc"
     )
 
-    private fun fixTypo(low: String): String? {
-        if (low.contains(' ') || low.length < 4) return null
-        if (low in knownCommands) return null
-        if (apps.any { it.label.lowercase(Locale.ROOT).startsWith(low) }) return null
-        val best = knownCommands.minByOrNull { editDistance(it, low) } ?: return null
-        val dist = editDistance(best, low)
-        return if (dist in 1..(if (low.length >= 7) 2 else 1)) best else null
-    }
+    private fun fixTypo(low: String): String? =
+        Helpers.fixTypo(low, knownCommands, apps.map { it.label })
 
     private fun editDistance(a: String, b: String): Int = Helpers.editDistance(a, b)
 
@@ -1207,10 +1201,7 @@ class MainActivity : Activity(), HudView.Listener {
         suggestScroll.scrollTo(0, 0)
     }
 
-    private fun stripOpenWord(q: String): String {
-        val first = q.substringBefore(' ').lowercase(Locale.ROOT)
-        return if (first in OPEN_WORDS && q.contains(' ')) q.substringAfter(' ').trim() else q
-    }
+    private fun stripOpenWord(q: String): String = Helpers.stripOpenWord(q, OPEN_WORDS)
 
     private fun media(code: Int) {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager

@@ -202,6 +202,11 @@ class HoloLabView(ctx: Context) : View(ctx) {
     private var downX = 0f
     private var downT = 0L
 
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         scaler.onTouchEvent(e)
         when (e.actionMasked) {

@@ -19,6 +19,7 @@ class ScanOverlay(ctx: Context) : View(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.label }
     private val oval = RectF()
+    private val frame = RectF()
     private val t0 = SystemClock.uptimeMillis()
 
     private fun corners(c: Canvas, r: RectF, k: Float) {
@@ -42,7 +43,8 @@ class ScanOverlay(ctx: Context) : View(ctx) {
         line.color = Holo.withAlpha(Holo.CYAN, 0x99)
         line.strokeWidth = 3 * d
         val m = 18 * d
-        corners(canvas, RectF(m, topInset + m, w - m, h - m), 34 * d)
+        frame.set(m, topInset + m, w - m, h - m)
+        corners(canvas, frame, 34 * d)
 
         // reticle
         val cx = w / 2f

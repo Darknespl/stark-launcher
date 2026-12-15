@@ -51,6 +51,26 @@ object Helpers {
         return Pair(h, min)
     }
 
+    /** Removes a leading "open/uruchom/..." word from a command, if present. */
+    fun stripOpenWord(q: String, openWords: Set<String>): String {
+        val first = q.substringBefore(' ').lowercase(Locale.ROOT)
+        return if (first in openWords && q.contains(' ')) q.substringAfter(' ').trim() else q
+    }
+
+    /** Closest known command within typo distance, or null. */
+    fun fixTypo(low: String, knownCommands: List<String>, appLabels: List<String>): String? {
+        if (low.contains(' ') || low.length < 4) return null
+        if (low in knownCommands) return null
+        if (appLabels.any { it.lowercase(Locale.ROOT).startsWith(low) }) return null
+        val best = knownCommands.minByOrNull { editDistance(it, low) } ?: return null
+        val dist = editDistance(best, low)
+        return if (dist in 1..(if (low.length >= 7) 2 else 1)) best else null
+    }
+
+    /** Build number from a release name like "Stark HUD #42". */
+    fun parseBuildNumber(releaseName: String): Int? =
+        Regex("#(\\d+)").find(releaseName)?.groupValues?.get(1)?.toIntOrNull()
+
     /** Drawer category for an app, from its Android category and package name. */
     fun categorize(pkg: String, appCat: Int): String {
         val p = pkg.lowercase(Locale.ROOT)
