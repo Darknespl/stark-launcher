@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -32,7 +33,13 @@ class AgentService : AccessibilityService() {
 
     companion object {
         @Volatile
-        var instance: AgentService? = null
+        private var instanceRef: WeakReference<AgentService>? = null
+
+        var instance: AgentService?
+            get() = instanceRef?.get()
+            set(value) {
+                instanceRef = value?.let { WeakReference(it) }
+            }
         const val MAX_STEPS = 18
         private val RISKY = Regex(
             "wyślij|wyslij|send|kup|zapłać|zaplac|płacę|zamów|zamow|usuń|usun|delete|opublikuj|publish|post\\b|udostępnij|potwierdź|potwierdz|pay|buy|order|zadzwoń|zadzwon|call",
