@@ -1,0 +1,623 @@
+package pl.darknespl.starkhud
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.util.AttributeSet
+import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
+
+    interface Listener {
+        fun onFavorite(index: Int)
+        fun onBox(index: Int)
+        fun onReactorTap()
+        fun onVoice()
+        fun onDoubleTap()
+        fun onSwipeUp()
+        fun onSwipeDown()
+        fun onStatusBar() {}
+    }
+
+    companion object {
+        const val BOOT_MS = 1900L
+    }
+
+    var listener: Listener? = null
+
+    var battery = 0
+    /** Notification icons for the Stark status bar (drawn tinted). */
+    var barIcons: List<android.graphics.Bitmap> = emptyList()
+    var barCount = 0
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val barDst = android.graphics.RectF()
+    var charging = false
+    var ramUsed = 0f
+    var ramTotal = 0f
+    var diskUsed = 0f
+    var diskTotal = 0f
+    var lowPower = false
+    var night = false
+    var listening = false
+    var markLabel = "STARK OS"
+    /** 0 idle, 1 listening, 2 thinking / speaking */
+    var voiceState = 0
+    var voiceLevel = 0f
+    private var levelSmooth = 0f
+    var topInset = 0f
+
+    var weatherTemp = "--"
+    var weatherDesc = "ładowanie"
+    var steps = "--"
+    var stepsSub = "brak zgody"
+    var notifCount = "--"
+    var notifSub = ""
+    var nextEvent = ""
+    var noteLine = ""
+    var tiltTargetX = 0f
+    var tiltTargetY = 0f
+    private var tiltX = 0f
+    private var tiltY = 0f
+    private var lastTouch = SystemClock.uptimeMillis()
+    private var coreColor = 0
+
+    private var favIcons: List<Bitmap> = emptyList()
+
+    fun setFavorites(icons: List<Bitmap>) {
+        favIcons = icons
+    }
+
+    private val d = resources.displayMetrics.density
+    private val pl = Locale("pl", "PL")
+
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val solid = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val grid = Paint().apply { strokeWidth = 1f }
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val coreFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val dashRing = DashPathEffect(floatArrayOf(3 * d, 5 * d), 0f)
+    private val dashOrbit = DashPathEffect(floatArrayOf(2 * d, 8 * d), 0f)
+    private val oval = RectF()
+    private val iconDst = RectF()
+    private var coreR = -1f
+
+    private val timeFmt = SimpleDateFormat("HH:mm", pl)
+    private val secFmt = SimpleDateFormat("ss", pl)
+    private val dateFmt = SimpleDateFormat("EEEE · d MMMM", pl)
+    private val t0 = SystemClock.uptimeMillis()
+    private var shown = 0f
+    private var flickA = 1f
+    private var secA = 1f
+    private var bootStart = -1L
+
+    private val favX = FloatArray(8)
+    private val favY = FloatArray(8)
+    private var favR = 0f
+    private var favN = 0
+    private val boxes = Array(3) { RectF() }
+    private var reactorX = 0f
+    private var reactorY = 0f
+    private var reactorR = 0f
+
+    fun boot() {
+        bootStart = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    private val gd = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent): Boolean = true
+
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            handleTap(e.x, e.y)
+            return true
+        }
+
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            listener?.onDoubleTap()
+            return true
+        }
+
+        override fun onLongPress(e: MotionEvent) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            listener?.onVoice()
+        }
+
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            val start = e1 ?: return false
+            val dy = e2.y - start.y
+            val dx = e2.x - start.x
+            if (abs(dy) > abs(dx) && abs(dy) > 60 * d) {
+                if (dy < 0) listener?.onSwipeUp() else listener?.onSwipeDown()
+                return true
+            }
+            return false
+        }
+    })
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        lastTouch = SystemClock.uptimeMillis()
+        gd.onTouchEvent(event)
+        return true
+    }
+
+    private fun handleTap(x: Float, y: Float) {
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if (y < topInset + 40 * d) {
+            listener?.onStatusBar()
+            return
+        }
+        for (i in 0 until favN) {
+            if (hypot(x - favX[i], y - favY[i]) < favR * 1.3f) {
+                listener?.onFavorite(i)
+                return
+            }
+        }
+        for (i in boxes.indices) {
+            if (boxes[i].contains(x, y)) {
+                listener?.onBox(i)
+                return
+            }
+        }
+        if (hypot(x - reactorX, y - reactorY) < reactorR) listener?.onReactorTap()
+    }
+
+    // ---------- helpers ----------
+
+    private fun col(c: Int, extra: Float = 1f): Int {
+        val a = (Color.alpha(c) * secA * extra).toInt().coerceIn(0, 255)
+        return (c and 0x00FFFFFF) or (a shl 24)
+    }
+
+    private fun text(
+        c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int,
+        face: Typeface = Fonts.label, align: Paint.Align = Paint.Align.LEFT,
+        glow: Boolean = false, spacing: Float = 0f
+    ) {
+        txt.typeface = face
+        txt.textSize = size * d
+        txt.letterSpacing = spacing
+        txt.color = col(color, flickA)
+        txt.textAlign = align
+        if (glow && !night) txt.setShadowLayer(10 * d, 0f, 0f, col(Holo.CYAN, 0.8f)) else txt.clearShadowLayer()
+        c.drawText(s, x, y, txt)
+        txt.clearShadowLayer()
+    }
+
+    private fun measure(s: String, size: Float, face: Typeface, spacing: Float = 0f): Float {
+        txt.typeface = face
+        txt.textSize = size * d
+        txt.letterSpacing = spacing
+        return txt.measureText(s)
+    }
+
+    private fun fit(s: String, maxW: Float, size: Float, face: Typeface): String {
+        if (measure(s, size, face) <= maxW) return s
+        var e = s
+        while (e.isNotEmpty() && txt.measureText("$e…") > maxW) e = e.dropLast(1)
+        return "$e…"
+    }
+
+    private fun stroke(color: Int, width: Float, glow: Boolean = false) {
+        line.pathEffect = null
+        line.strokeCap = Paint.Cap.BUTT
+        line.color = col(color)
+        line.strokeWidth = width
+        if (glow && !night && !lowPower) line.setShadowLayer(8 * d, 0f, 0f, col(Holo.CYAN, 0.9f)) else line.clearShadowLayer()
+    }
+
+    private fun greeting(): String {
+        return when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Dzień dobry, sir."
+            in 12..17 -> "Witaj ponownie, sir."
+            in 18..22 -> "Dobry wieczór, sir."
+            else -> "Późno już, sir. Odpocznij."
+        }
+    }
+
+    // ---------- drawing ----------
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val now = SystemClock.uptimeMillis()
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val t = (now - t0) / 1000f
+
+        if (bootStart >= 0 && now - bootStart < BOOT_MS) {
+            secA = 1f
+            flickA = 1f
+            drawBoot(canvas, w, h, now - bootStart)
+            postInvalidateDelayed(16)
+            return
+        }
+        val intro = if (bootStart >= 0) ((now - bootStart - BOOT_MS) / 900f).coerceIn(0f, 1f) else 1f
+        fun stage(i: Int): Float = ((intro * 1.8f) - i * 0.2f).coerceIn(0f, 1f)
+
+        flickA = if (!lowPower && !night && sin(t * 37f) > 0.985f) 0.6f else 1f
+        shown += (battery - shown) * 0.06f
+
+        secA = 1f
+        tiltX += (tiltTargetX - tiltX) * 0.08f
+        tiltY += (tiltTargetY - tiltY) * 0.08f
+        drawGrid(canvas, w, h)
+
+        val left = 22 * d
+        var y = topInset + 22 * d
+
+        // header
+        secA = stage(0)
+        val blink = if ((t * 2).toInt() % 2 == 0) Holo.CYAN else Holo.LINE
+        solid.color = col(blink)
+        canvas.drawCircle(left + 3 * d, y - 4 * d, 3 * d, solid)
+        if (barCount > 0) {
+            barPaint.colorFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)
+            val sz = 15 * d
+            var ix = left + 12 * d
+            for (b in barIcons.take(7)) {
+                barDst.set(ix, y - sz + 1 * d, ix + sz, y + 1 * d)
+                canvas.drawBitmap(b, null, barDst, barPaint)
+                ix += sz + 7 * d
+            }
+            val more = barCount - minOf(7, barIcons.size)
+            text(canvas, if (more > 0) "+$more" else "", ix, y, 11f, Holo.CYAN, face = Fonts.display)
+        } else {
+            text(canvas, "J.A.R.V.I.S.  //  ONLINE", left + 12 * d, y, 11f, Holo.SOFT, spacing = 0.12f)
+        }
+        val mode = when {
+            lowPower -> "OSZCZĘDZANIE"
+            night -> "TRYB NOCNY"
+            voiceState == 1 -> "SŁUCHAM, SIR"
+            voiceState == 2 -> "J.A.R.V.I.S. MÓWI"
+            listening -> "NASŁUCH: JARVIS"
+            charging -> "ZASILANIE"
+            else -> markLabel
+        }
+        text(canvas, mode, w - left, y, 10f, if (lowPower) Holo.AMBER else Holo.LINE, align = Paint.Align.RIGHT, spacing = 0.12f)
+        val modeW = measure(mode, 10f, Fonts.label, 0.12f)
+        val batTxt = "$battery%" + if (charging) " ⚡" else ""
+        text(canvas, batTxt, w - left - modeW - 14 * d, y, 11f, if (battery in 1..15) Holo.WARN else Holo.WHITE, face = Fonts.display, align = Paint.Align.RIGHT)
+        solid.color = col(Holo.withAlpha(Holo.CYAN, 0x44))
+        canvas.drawRect(left, y + 8 * d, w - left, y + 8 * d + 1f, solid)
+        y += 28 * d
+        text(canvas, greeting(), left, y, 19f, Holo.CYAN)
+        y += 62 * d
+        val clock = timeFmt.format(Date())
+        text(canvas, clock, left - 2 * d, y, 56f, Holo.WHITE, face = Fonts.display, glow = true)
+        val clockW = measure(clock, 56f, Fonts.display)
+        text(canvas, secFmt.format(Date()), left + clockW + 8 * d, y, 16f, Holo.SOFT, face = Fonts.display)
+        y += 24 * d
+        text(canvas, dateFmt.format(Date()).uppercase(pl), left, y, 14f, Holo.SOFT, spacing = 0.08f)
+        if (nextEvent.isNotEmpty()) {
+            y += 20 * d
+            solid.color = col(Holo.CYAN)
+            canvas.drawRect(left, y - 9 * d, left + 3 * d, y + 1 * d, solid)
+            text(canvas, fit(nextEvent, w - 2 * left - 12 * d, 13f, Fonts.label), left + 10 * d, y, 13f, Holo.WHITE)
+        }
+        if (noteLine.isNotEmpty()) {
+            y += 18 * d
+            solid.color = col(Holo.SOFT)
+            canvas.drawRect(left, y - 9 * d, left + 3 * d, y + 1 * d, solid)
+            text(canvas, fit("NOTATKA  ·  $noteLine", w - 2 * left - 12 * d, 12f, Fonts.label), left + 10 * d, y, 12f, Holo.SOFT)
+        }
+        y += 16 * d
+
+        // panels
+        secA = stage(1)
+        val gap = 10 * d
+        val bw = (w - 2 * left - 2 * gap) / 3f
+        val bh = 62 * d
+        val titles = arrayOf("POGODA", "KROKI", "SIEĆ")
+        val values = arrayOf(weatherTemp, steps, notifCount)
+        val subs = arrayOf(weatherDesc, stepsSub, notifSub)
+        for (i in 0 until 3) {
+            val bx = left + i * (bw + gap)
+            boxes[i].set(bx, y, bx + bw, y + bh)
+            panel(canvas, boxes[i])
+            text(canvas, titles[i], bx + 10 * d, y + 17 * d, 10f, Holo.SOFT, spacing = 0.15f)
+            text(canvas, fit(values[i], bw - 20 * d, 17f, Fonts.display), bx + 10 * d, y + 39 * d, 17f, Holo.WHITE, face = Fonts.display)
+            text(canvas, fit(subs[i], bw - 20 * d, 11f, Fonts.label), bx + 10 * d, y + 54 * d, 11f, Holo.SOFT)
+        }
+        y += bh
+
+        // reactor + orbit
+        val statsH = 54 * d
+        val areaTop = y + 8 * d
+        val avail = h - statsH - areaTop
+        val orbitPad = 32 * d
+        favR = 22 * d
+        val rMax = min(w / 2f - orbitPad - favR - 6 * d, avail / 2f - orbitPad - favR - 2 * d)
+        val e2 = stage(2)
+        val r = rMax * (0.7f + 0.3f * (1f - (1f - e2) * (1f - e2)))
+        reactorX = w / 2f + tiltX * 14 * d
+        reactorY = areaTop + avail / 2f + tiltY * 10 * d
+        reactorR = r
+        if (r > 30 * d) {
+            secA = e2
+            drawReactor(canvas, reactorX, reactorY, r, t)
+            secA = stage(3)
+            drawOrbit(canvas, reactorX, reactorY, r + orbitPad, t, secA)
+        } else {
+            favN = 0
+        }
+
+        // stats
+        secA = stage(4)
+        val sy = h - 40 * d
+        val barW = w / 2f - left - 12 * d
+        bar(canvas, "RAM", ramUsed, ramTotal, left, sy, barW)
+        bar(canvas, "PAMIĘĆ", diskUsed, diskTotal, w / 2f + 12 * d, sy, barW)
+        secA = 1f
+
+        if (night) canvas.drawColor(0x55000000)
+        val idleMs = now - lastTouch
+
+        if (!lowPower && !night) {
+            val scanY = ((t % 7f) / 7f) * h
+            stroke(Holo.CYAN, 2 * d)
+            line.alpha = 22
+            canvas.drawLine(0f, scanY, w, scanY, line)
+        }
+
+        postInvalidateDelayed(
+            when {
+                lowPower -> 120L
+                idleMs > 120_000L -> 100L
+                night || idleMs > 15_000L -> 66L
+                else -> 33L
+            }
+        )
+    }
+
+    private fun drawGrid(c: Canvas, w: Float, h: Float) {
+        grid.color = Holo.withAlpha(Holo.CYAN, 0x0A)
+        val step = 28 * d
+        var x = ((-tiltX * 6 * d) % step + step) % step
+        while (x < w) {
+            c.drawLine(x, 0f, x, h, grid)
+            x += step
+        }
+        var y = ((-tiltY * 6 * d) % step + step) % step
+        while (y < h) {
+            c.drawLine(0f, y, w, y, grid)
+            y += step
+        }
+    }
+
+    private fun drawBoot(c: Canvas, w: Float, h: Float, e: Long) {
+        val p = e / BOOT_MS.toFloat()
+        drawGrid(c, w, h)
+        val lines = listOf(
+            "STARK INDUSTRIES",
+            "INICJALIZACJA SYSTEMÓW",
+            "REAKTOR ŁUKOWY  ·  ONLINE",
+            "MODUŁY HUD  ·  OK",
+            "J.A.R.V.I.S.  ·  GOTOWY"
+        )
+        var y = h * 0.34f
+        for ((i, s) in lines.withIndex()) {
+            val start = i * 0.15f
+            if (p > start) {
+                val chars = (((p - start) / 0.12f) * s.length).toInt().coerceIn(0, s.length)
+                if (i == 0) {
+                    text(c, s.substring(0, chars), w / 2f, y, 20f, Holo.WHITE, face = Fonts.display, align = Paint.Align.CENTER, glow = true, spacing = 0.1f)
+                } else {
+                    text(c, s.substring(0, chars), w / 2f, y, 14f, Holo.SOFT, align = Paint.Align.CENTER, spacing = 0.12f)
+                }
+            }
+            y += if (i == 0) 40 * d else 26 * d
+        }
+        val bw = w * 0.55f
+        val bx = (w - bw) / 2f
+        val by = y + 18 * d
+        val segs = 30
+        val sw = bw / segs
+        for (i in 0 until segs) {
+            solid.color = if (i < (p * segs).toInt()) Holo.CYAN else Holo.DIM
+            c.drawRect(bx + i * sw + 1 * d, by, bx + (i + 1) * sw - 1 * d, by + 4 * d, solid)
+        }
+        text(c, "${(p * 100).toInt()}%", w / 2f, by + 24 * d, 12f, Holo.SOFT, face = Fonts.display, align = Paint.Align.CENTER)
+
+        val scanY = h * ((p * 2f) % 1f)
+        stroke(Holo.CYAN, 2 * d)
+        line.alpha = 90
+        c.drawLine(0f, scanY, w, scanY, line)
+    }
+
+    private fun panel(c: Canvas, r: RectF) {
+        solid.color = col(Holo.withAlpha(Holo.CYAN, 0x10))
+        c.drawRect(r, solid)
+        stroke(Holo.DIM, 1 * d)
+        c.drawRect(r, line)
+        stroke(Holo.CYAN, 2 * d)
+        val k = 10 * d
+        c.drawLine(r.left, r.top, r.left + k, r.top, line)
+        c.drawLine(r.left, r.top, r.left, r.top + k, line)
+        c.drawLine(r.right, r.bottom, r.right - k, r.bottom, line)
+        c.drawLine(r.right, r.bottom, r.right, r.bottom - k, line)
+        solid.color = col(Holo.CYAN)
+        c.drawRect(r.right - 6 * d, r.top + 6 * d, r.right - 3 * d, r.top + 9 * d, solid)
+    }
+
+    private fun drawOrbit(c: Canvas, cx: Float, cy: Float, orbit: Float, t: Float, ease: Float) {
+        stroke(Holo.LINE, 1 * d)
+        line.pathEffect = dashOrbit
+        c.drawCircle(cx, cy, orbit, line)
+        line.pathEffect = null
+
+        val n = min(favIcons.size, 8)
+        favN = n
+        if (n == 0) return
+        val base = if (lowPower || night) 0f else t * 3f
+        iconPaint.alpha = (255 * secA).toInt()
+        for (i in 0 until n) {
+            val a = Math.toRadians((base + i * 360f / n - 90f).toDouble())
+            val dist = orbit * (0.85f + 0.15f * ease)
+            val x = cx + (cos(a) * dist).toFloat()
+            val y = cy + (sin(a) * dist).toFloat()
+            favX[i] = x
+            favY[i] = y
+            solid.color = col(Holo.BG)
+            c.drawCircle(x, y, favR, solid)
+            stroke(Holo.CYAN, 1.5f * d, glow = true)
+            c.drawCircle(x, y, favR, line)
+            line.clearShadowLayer()
+            val ir = favR * 0.68f
+            iconDst.set(x - ir, y - ir, x + ir, y + ir)
+            c.drawBitmap(favIcons[i], null, iconDst, iconPaint)
+        }
+    }
+
+    private fun drawReactor(c: Canvas, cx: Float, cy: Float, r: Float, t: Float) {
+        levelSmooth += (voiceLevel - levelSmooth) * 0.25f
+        val spinMul = when (voiceState) {
+            1 -> 0.6f
+            2 -> 2.6f
+            else -> 1f
+        }
+        val spin = if (lowPower || night) 0f else t * spinMul
+
+        // outer ticks
+        for (i in 0 until 72) {
+            val a = Math.toRadians(i * 5.0).toFloat()
+            val major = i % 6 == 0
+            stroke(if (major) Holo.CYAN else Holo.LINE, if (major) 2 * d else 1 * d)
+            val len = if (major) 10 * d else 5 * d
+            c.drawLine(cx + cos(a) * r, cy + sin(a) * r, cx + cos(a) * (r - len), cy + sin(a) * (r - len), line)
+        }
+
+        // rotating arc segments
+        val r1 = r * 0.88f
+        oval.set(cx - r1, cy - r1, cx + r1, cy + r1)
+        stroke(Holo.CYAN, 2.5f * d, glow = true)
+        for (k in 0 until 3) c.drawArc(oval, spin * 18f + k * 120f, 70f, false, line)
+        line.clearShadowLayer()
+        stroke(Holo.LINE, 1 * d)
+        for (k in 0 until 3) c.drawArc(oval, spin * 18f + k * 120f + 78f, 34f, false, line)
+
+        // counter-rotating dashed ring
+        c.save()
+        c.rotate(-spin * 30f, cx, cy)
+        stroke(Holo.withAlpha(Holo.CYAN, 0xB0), 5 * d)
+        line.pathEffect = dashRing
+        c.drawCircle(cx, cy, r * 0.77f, line)
+        line.pathEffect = null
+        c.restore()
+
+        // battery arc
+        val br = r * 0.64f
+        oval.set(cx - br, cy - br, cx + br, cy + br)
+        stroke(Holo.DIM, 8 * d)
+        c.drawCircle(cx, cy, br, line)
+        val levelColor = when {
+            battery in 1..10 -> Holo.WARN
+            battery in 11..20 -> Holo.AMBER
+            else -> Holo.CYAN
+        }
+        stroke(levelColor, 8 * d, glow = true)
+        line.strokeCap = Paint.Cap.ROUND
+        val sweep = 360f * shown / 100f
+        c.drawArc(oval, -90f, sweep, false, line)
+        line.clearShadowLayer()
+        if (charging && !lowPower) {
+            val pos = (t * 120f) % 360f
+            stroke(Holo.WHITE, 8 * d, glow = true)
+            line.strokeCap = Paint.Cap.ROUND
+            c.drawArc(oval, -90f + pos, 14f, false, line)
+            line.clearShadowLayer()
+        }
+        val endA = Math.toRadians((-90f + sweep).toDouble())
+        solid.color = col(Holo.WHITE)
+        c.drawCircle(cx + (cos(endA) * br).toFloat(), cy + (sin(endA) * br).toFloat(), 3.5f * d, solid)
+
+        // inner notch ring
+        c.save()
+        c.rotate(spin * 8f, cx, cy)
+        val r2 = r * 0.5f
+        stroke(Holo.LINE, 1 * d)
+        c.drawCircle(cx, cy, r2, line)
+        stroke(Holo.CYAN, 2 * d)
+        for (i in 0 until 12) {
+            val a = Math.toRadians(i * 30.0).toFloat()
+            c.drawLine(cx + cos(a) * r2, cy + sin(a) * r2, cx + cos(a) * (r2 - 6 * d), cy + sin(a) * (r2 - 6 * d), line)
+        }
+        c.restore()
+
+        // core
+        val cr = r * 0.36f
+        if (abs(cr - coreR) > 1f || coreColor != Holo.CYAN) {
+            coreR = cr
+            coreColor = Holo.CYAN
+            coreFill.shader = RadialGradient(
+                0f, 0f, cr,
+                intArrayOf(Holo.withAlpha(Holo.CYAN, 0x66), Holo.withAlpha(Holo.CYAN, 0x22), Holo.withAlpha(Holo.CYAN, 0x00)),
+                floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
+            )
+        }
+        val pulse = when (voiceState) {
+            1 -> 0.4f + 0.6f * levelSmooth
+            2 -> (sin(t * 9f) + 1f) / 2f
+            else -> (sin(t * 2.5f) + 1f) / 2f
+        }
+        val coreScale = if (voiceState == 1) 1f + 0.28f * levelSmooth else 1f
+        coreFill.alpha = ((150 + 105 * pulse) * secA).toInt()
+        c.save()
+        c.translate(cx, cy)
+        c.scale(coreScale, coreScale)
+        c.drawCircle(0f, 0f, cr, coreFill)
+        c.restore()
+        if (voiceState == 1) {
+            stroke(Holo.CYAN, 2 * d, glow = true)
+            line.alpha = (90 + 160 * levelSmooth).toInt()
+            c.drawCircle(cx, cy, cr * (1.08f + 0.35f * levelSmooth), line)
+            line.clearShadowLayer()
+        }
+        stroke(Holo.CYAN, 1.5f * d, glow = true)
+        c.drawCircle(cx, cy, cr, line)
+        line.clearShadowLayer()
+
+        text(c, "${shown.roundToInt()}%", cx, cy + 8 * d, 24f, Holo.WHITE, face = Fonts.display, align = Paint.Align.CENTER, glow = true)
+        val sub = when {
+            voiceState == 1 -> "SŁUCHAM"
+            voiceState == 2 -> "ANALIZA"
+            charging -> "ŁADOWANIE"
+            else -> "MOC REAKTORA"
+        }
+        text(c, sub, cx, cy + 24 * d, 9f, if (charging && voiceState == 0) Holo.AMBER else Holo.SOFT, align = Paint.Align.CENTER, spacing = 0.15f)
+    }
+
+    private fun bar(c: Canvas, label: String, used: Float, total: Float, x: Float, y: Float, bw: Float) {
+        text(c, label, x, y, 10f, Holo.SOFT, spacing = 0.15f)
+        text(c, String.format(Locale.US, "%.1f/%.0f GB", used, total), x + bw, y, 10f, Holo.CYAN, face = Fonts.mono, align = Paint.Align.RIGHT)
+        val by = y + 8 * d
+        val frac = if (total > 0f) (used / total).coerceIn(0f, 1f) else 0f
+        val segs = 24
+        val sw = bw / segs
+        val on = (frac * segs).roundToInt()
+        for (i in 0 until segs) {
+            solid.color = col(if (i < on) Holo.CYAN else Holo.DIM)
+            c.drawRect(x + i * sw, by, x + (i + 1) * sw - 2 * d, by + 6 * d, solid)
+        }
+    }
+}

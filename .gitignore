@@ -1,0 +1,21 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+.idea/
+*.iml
+
+# Signing keys stay out of the repo, except the shared debug keystore that
+# keeps in-app updates installable until the project moves to a release key.
+*.jks
+*.keystore
+!keystore/debug.keystore
+
+# Downloaded by CI at build time
+app/src/main/assets/fonts/
+app/src/main/assets/hand_landmarker.task

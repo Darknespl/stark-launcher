@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_desc">Pozwala Stark HUD tylko blokować ekran podwójnym stuknięciem. Aby odinstalować Stark HUD, najpierw wyłącz to uprawnienie.</string>
+    <string name="agent_desc">Agent J.A.R.V.I.S. wykonuje w innych aplikacjach tylko zadania, o które go poprosisz (np. odpisanie na wiadomość). Przed wysłaniem, zakupem czy usunięciem zawsze prosi o potwierdzenie. Dane ekranu są wysyłane do Gemini wyłącznie podczas zadania.</string>
+</resources>
