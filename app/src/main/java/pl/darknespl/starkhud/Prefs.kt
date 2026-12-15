@@ -84,8 +84,29 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putString("aiMode", v).apply()
 
     var geminiKey: String
-        get() = p.getString("geminiKey", "") ?: ""
-        set(v) = p.edit().putString("geminiKey", v).apply()
+        get() {
+            val enc = p.getString("geminiKeyEnc", "") ?: ""
+            if (enc.isNotEmpty()) return SecureKey.decrypt(enc)
+            // Migrate a plaintext key stored by older versions.
+            val plain = p.getString("geminiKey", "") ?: ""
+            if (plain.isNotEmpty()) {
+                p.edit().putString("geminiKeyEnc", SecureKey.encrypt(plain)).remove("geminiKey").apply()
+            }
+            return plain
+        }
+        set(v) {
+            val e = p.edit().remove("geminiKey")
+            if (v.isEmpty()) e.remove("geminiKeyEnc") else e.putString("geminiKeyEnc", SecureKey.encrypt(v))
+            e.apply()
+        }
+
+    var scamShield: Boolean
+        get() = p.getBoolean("scamShield", true)
+        set(v) = p.edit().putBoolean("scamShield", v).apply()
+
+    var morningBriefing: Boolean
+        get() = p.getBoolean("morningBriefing", true)
+        set(v) = p.edit().putBoolean("morningBriefing", v).apply()
 
     var geminiModel: String
         get() = p.getString("geminiModel", "gemini-flash-latest") ?: "gemini-flash-latest"
@@ -150,7 +171,7 @@ class Prefs(ctx: Context) {
     fun exportJson(): String {
         val root = org.json.JSONObject()
         for ((k, v) in p.all) {
-            if (k == "geminiKey" || k == "crash") continue
+            if (k == "geminiKey" || k == "geminiKeyEnc" || k == "crash") continue
             val o = org.json.JSONObject()
             when (v) {
                 is String -> { o.put("t", "s"); o.put("v", v) }
@@ -173,7 +194,7 @@ class Prefs(ctx: Context) {
         while (keys.hasNext()) {
             val k = keys.next()
             // Never import secrets or crash data from a settings file.
-            if (k == "crash" || k == "geminiKey") continue
+            if (k == "crash" || k == "geminiKey" || k == "geminiKeyEnc") continue
             val o = root.getJSONObject(k)
             when (o.getString("t")) {
                 "s" -> e.putString(k, o.getString("v"))

@@ -652,8 +652,20 @@ class MainActivity : Activity(), HudView.Listener {
 
     private val notifListener: () -> Unit = { updateNotifBar() }
 
+    private val scamWarned = HashSet<String>()
+
     private fun updateNotifBar() {
         val items = NotifService.items
+        if (prefs.scamShield) {
+            for (item in items) {
+                val text = item.title + " " + item.text
+                if (item.key !in scamWarned && Helpers.isLikelyScam(text)) {
+                    scamWarned.add(item.key)
+                    say("Uwaga, sir. Podejrzana wiadomość w ${item.app} — wygląda na próbę oszustwa. Nie klikaj linku i nie podawaj kodów.", true)
+                    break
+                }
+            }
+        }
         hud.barCount = items.size
         hud.barIcons = items.distinctBy { it.pkg }.mapNotNull { it.icon }.take(7)
         hud.invalidate()
@@ -951,6 +963,11 @@ class MainActivity : Activity(), HudView.Listener {
             }
             low == "powiadomienia" || low == "pokaż powiadomienia" || low == "pokaz powiadomienia" -> {
                 shade.show()
+                return
+            }
+            low == "streszczenie" || low.startsWith("streszczenie powiadomień") || low.startsWith("streszczenie powiadomien") || low == "podsumowanie powiadomień" -> {
+                if (!NotifService.enabled(this)) notifSetup()
+                else say(Helpers.notificationSummary(NotifService.items.map { it.app }), voice)
                 return
             }
             low.startsWith("przeczytaj powiadomienia") || low.startsWith("co mam w powiadomieniach") || low == "jakie mam powiadomienia" -> {
@@ -1316,13 +1333,16 @@ class MainActivity : Activity(), HudView.Listener {
     private fun maybeBriefing() {
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        if (h !in 5..11 || prefs.briefDay == today) return
+        if (!prefs.morningBriefing || h !in 5..11 || prefs.briefDay == today) return
         prefs.briefDay = today
         handler.postDelayed({
             val parts = ArrayList<String>()
             parts.add("Dzień dobry, sir.")
             if (hud.weatherTemp != "--") parts.add("${prefs.city}: ${hud.weatherTemp}, ${hud.weatherDesc}.")
             parts.add("Moc reaktora ${hud.battery}%.")
+            if (hud.nextEvent.isNotEmpty()) parts.add("Najbliższe wydarzenie: ${hud.nextEvent}.")
+            val notifs = NotifService.items
+            if (notifs.isNotEmpty()) parts.add(Helpers.notificationSummary(notifs.map { it.app }))
             if (hud.steps != "--") parts.add("Wszystkie systemy sprawne.")
             say(parts.joinToString(" "), true)
         }, 3500)
@@ -1636,6 +1656,7 @@ class MainActivity : Activity(), HudView.Listener {
             say("Uwaga, sir. Moc reaktora spadła do $lvl%. Zalecam podłączenie zasilania.", true)
         }
         if (lvl > 20 || nowCharging) prefs.lowWarned = false
+        hud.lowPower = !nowCharging && lvl in 1..15
     }
 
     private fun callContact(name: String, sms: Boolean, voice: Boolean) {

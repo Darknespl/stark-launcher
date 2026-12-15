@@ -1,6 +1,6 @@
 # Stark HUD – lista pomysłów (roadmapa)
 
-Stan: **Mark 35** (poprawki stabilności); wcześniej Mark 33 (pasek Starka z powiadomieniami, także eksperymentalnie w całym telefonie); wcześniej Mark 30 (realistyczny terminal łączności: deszyfrowanie, pełnoekranowa transmisja, kartoteka, dźwięki, paralaksa); wcześniej Mark 28 (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
+Stan: **Mark 50+** (stabilizacja: normalne repo, CI z testami i lintem, targetSdk 35, szyfrowany klucz API, tarcza antyoszustwowa, poranny briefing, streszczanie powiadomień, motywy zbroi); wcześniej Mark 35 (poprawki stabilności); wcześniej Mark 33 (pasek Starka z powiadomieniami, także eksperymentalnie w całym telefonie); wcześniej Mark 30 (realistyczny terminal łączności: deszyfrowanie, pełnoekranowa transmisja, kartoteka, dźwięki, paralaksa); wcześniej Mark 28 (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
 Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwienia dostępu) mógł działać.
 
 ## Do zrobienia – priorytet
@@ -14,7 +14,7 @@ Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwieni
 ## Extra zaawansowane
 7. **Prawdziwy hologram na biurku** – tryb do plastikowej piramidy (efekt Pepper's ghost): hologram 3D unosi się nad telefonem.
 8. **Protokół Research** – „Jarvis, zbadaj temat X na jutro”: Jarvis szuka w internecie (Gemini z Google Search) i przygotowuje raport w HUD.
-9. **Tarcza antyoszustwowa** – Jarvis sprawdza SMS-y i linki (np. fałszywe „dopłaty do paczki”) i ostrzega.
+9. ✅ **Tarcza antyoszustwowa** – Jarvis sprawdza SMS-y i linki (np. fałszywe „dopłaty do paczki”) i ostrzega.
 10. **Napisy na żywo w hełmie** – rozmowa z obcokrajowcem: jego mowa pojawia się przetłumaczona w widoku hełmu.
 11. **Czarna skrzynka w aucie** – wykrycie mocnego uderzenia, odliczanie, a bez odpowiedzi SMS z lokalizacją do osoby awaryjnej.
 12. **Skan 3D obiektów** – obejście przedmiotu kamerą i hologram w warsztacie (eksperymentalne).
