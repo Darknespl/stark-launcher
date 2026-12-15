@@ -52,6 +52,9 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var barCount = 0
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val barDst = android.graphics.RectF()
+    private val nowDate = Date()
+    private var barFilterAlpha = -1f
+    private var barFilter: android.graphics.PorterDuffColorFilter? = null
     var charging = false
     var ramUsed = 0f
     var ramTotal = 0f
@@ -155,6 +158,11 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             return false
         }
     })
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         lastTouch = SystemClock.uptimeMillis()
@@ -272,7 +280,11 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         solid.color = col(blink)
         canvas.drawCircle(left + 3 * d, y - 4 * d, 3 * d, solid)
         if (barCount > 0) {
-            barPaint.colorFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)
+            if (barFilterAlpha != flickA) {
+                barFilterAlpha = flickA
+                barFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)
+            }
+            barPaint.colorFilter = barFilter
             val sz = 15 * d
             var ix = left + 12 * d
             for (b in barIcons.take(7)) {
@@ -303,12 +315,13 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         y += 28 * d
         text(canvas, greeting(), left, y, 19f, Holo.CYAN)
         y += 62 * d
-        val clock = timeFmt.format(Date())
+        nowDate.time = System.currentTimeMillis()
+        val clock = timeFmt.format(nowDate)
         text(canvas, clock, left - 2 * d, y, 56f, Holo.WHITE, face = Fonts.display, glow = true)
         val clockW = measure(clock, 56f, Fonts.display)
-        text(canvas, secFmt.format(Date()), left + clockW + 8 * d, y, 16f, Holo.SOFT, face = Fonts.display)
+        text(canvas, secFmt.format(nowDate), left + clockW + 8 * d, y, 16f, Holo.SOFT, face = Fonts.display)
         y += 24 * d
-        text(canvas, dateFmt.format(Date()).uppercase(pl), left, y, 14f, Holo.SOFT, spacing = 0.08f)
+        text(canvas, dateFmt.format(nowDate).uppercase(pl), left, y, 14f, Holo.SOFT, spacing = 0.08f)
         if (nextEvent.isNotEmpty()) {
             y += 20 * d
             solid.color = col(Holo.CYAN)

@@ -12,7 +12,7 @@
   <issue id="InternalInsetResource" severity="Warning" message="Using internal inset dimension resource `status_bar_height` is not supported" errorLine1="        val id = svc.resources.getIdentifier(&quot;status_bar_height&quot;, &quot;dimen&quot;, &quot;android&quot;)" errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
     <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="51" column="18" />
   </issue>
-  <issue id="OldTargetApi" severity="Warning" message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details." errorLine1="        targetSdk = 34" errorLine2="        ~~~~~~~~~~~~~~">
+  <issue id="OldTargetApi" severity="Warning" message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details." errorLine1="        targetSdk = 35" errorLine2="        ~~~~~~~~~~~~~~">
     <location file="build.gradle.kts" line="15" column="9" />
   </issue>
   <issue id="UnspecifiedRegisterReceiverFlag" severity="Warning" message="`r` is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected broadcasts registered for an IntentFilter that cannot be inspected by lint" errorLine1="            registerReceiver(r, f)" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
@@ -144,33 +144,6 @@
   <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        val b = FloatArray(3)" errorLine2="                ~~~~~~~~~~~~~">
     <location file="src/main/java/pl/darknespl/starkhud/HoloLabView.kt" line="343" column="17" />
   </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            barPaint.colorFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)" errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="275" column="36" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            barPaint.colorFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)" errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="275" column="36" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        val clock = timeFmt.format(Date())" errorLine2="                                   ~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="306" column="36" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        text(canvas, secFmt.format(Date()), left + clockW + 8 * d, y, 16f, Holo.SOFT, face = Fonts.display)" errorLine2="                                   ~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="309" column="36" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        text(canvas, dateFmt.format(Date()).uppercase(pl), left, y, 14f, Holo.SOFT, spacing = 0.08f)" errorLine2="                                    ~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="311" column="37" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        corners(canvas, RectF(m, topInset + m, w - m, h - m), 34 * d)" errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/ScanOverlay.kt" line="45" column="25" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            x += t(c, fmt.format(Date()), x, 13f, Holo.WHITE, Paint.Align.LEFT, Fonts.display) + 10 * d" errorLine2="                                 ~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="251" column="34" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            ip.colorFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)" errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="254" column="30" />
-  </issue>
-  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            ip.colorFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)" errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="254" column="30" />
-  </issue>
   <issue id="Recycle" severity="Warning" message="This `Cursor` should be freed up after use with `#close()`" errorLine1="            contentResolver.query(" errorLine2="                            ~~~~~">
     <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="280" column="29" />
   </issue>
@@ -188,12 +161,6 @@
   </issue>
   <issue id="Overdraw" severity="Warning" message="Possible overdraw: Root element paints background `@color/bg` with a theme that also paints a background (inferred theme is `@style/Hud`)" errorLine1="    android:background=&quot;@color/bg&quot;&gt;" errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
     <location file="src/main/res/layout/activity_main.xml" line="6" column="5" />
-  </issue>
-  <issue id="UnusedResources" severity="Warning" message="The resource `R.drawable.ring` appears to be unused" errorLine1="&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot; android:shape=&quot;oval&quot;&gt;" errorLine2="^">
-    <location file="src/main/res/drawable/ring.xml" line="2" column="1" />
-  </issue>
-  <issue id="UnusedResources" severity="Warning" message="The resource `R.drawable.term_bg` appears to be unused" errorLine1="&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot; android:shape=&quot;rectangle&quot;&gt;" errorLine2="^">
-    <location file="src/main/res/drawable/term_bg.xml" line="2" column="1" />
   </issue>
   <issue id="ViewConstructor" severity="Warning" message="Custom view `Avatar` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`" errorLine1="    class Avatar(ctx: Context, name: String, private val photo: Bitmap?, private val hot: Boolean) : View(ctx) {" errorLine2="          ~~~~~~">
     <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="904" column="11" />
@@ -410,21 +377,6 @@
   </issue>
   <issue id="KtxExtensionAvailable" severity="Hint" message="Add suffix `-ktx` to enable the Kotlin extensions for this library" errorLine1="    implementation(&quot;androidx.activity:activity:1.9.3&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
     <location file="build.gradle.kts" line="57" column="20" />
-  </issue>
-  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view ``LinearLayout`` has `setOnTouchListener` called on it but does not override `performClick`" errorLine1="        index.setOnTouchListener { _, e -&gt;" errorLine2="        ^">
-    <location file="src/main/java/pl/darknespl/starkhud/Drawer.kt" line="121" column="9" />
-  </issue>
-  <issue id="ClickableViewAccessibility" severity="Warning" message="`onTouch` lambda should call `View#performClick` when a click is detected" errorLine1="        index.setOnTouchListener { _, e -&gt;" errorLine2="                                 ^">
-    <location file="src/main/java/pl/darknespl/starkhud/Drawer.kt" line="121" column="34" />
-  </issue>
-  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view `HoloLabView` overrides `onTouchEvent` but not `performClick`" errorLine1="    override fun onTouchEvent(e: MotionEvent): Boolean {" errorLine2="                 ~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/HoloLabView.kt" line="205" column="18" />
-  </issue>
-  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view `HudView` overrides `onTouchEvent` but not `performClick`" errorLine1="    override fun onTouchEvent(event: MotionEvent): Boolean {" errorLine2="                 ~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="159" column="18" />
-  </issue>
-  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view `BarView` overrides `onTouchEvent` but not `performClick`" errorLine1="        override fun onTouchEvent(e: MotionEvent): Boolean {" errorLine2="                     ~~~~~~~~~~~~">
-    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="208" column="22" />
   </issue>
   <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        title.text = &quot;TRANSMISJE&quot;" errorLine2="                      ~~~~~~~~~~">
     <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="354" column="23" />

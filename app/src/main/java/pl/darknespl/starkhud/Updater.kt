@@ -31,7 +31,7 @@ object Updater {
             val code = c.responseCode
             if (code !in 200..299) throw IllegalStateException("GitHub API: HTTP $code")
             val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            val build = Regex("#(\\d+)").find(json.optString("name"))?.groupValues?.get(1)?.toIntOrNull()
+            val build = Helpers.parseBuildNumber(json.optString("name"))
             var apkUrl = APK
             val assets = json.optJSONArray("assets")
             if (assets != null) {

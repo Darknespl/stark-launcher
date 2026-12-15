@@ -45,6 +45,30 @@ class HelpersTest {
     }
 
     @Test
+    fun stripOpenWordVariants() {
+        val words = setOf("open", "otwórz", "uruchom")
+        assertEquals("spotify", Helpers.stripOpenWord("otwórz spotify", words))
+        assertEquals("Spotify", Helpers.stripOpenWord("open Spotify", words))
+        assertEquals("spotify", Helpers.stripOpenWord("spotify", words))
+        assertEquals("open", Helpers.stripOpenWord("open", words))
+    }
+
+    @Test
+    fun fixTypoVariants() {
+        val known = listOf("pogoda", "bateria", "ustawienia")
+        assertEquals("pogoda", Helpers.fixTypo("pogda", known, emptyList()))
+        assertNull(Helpers.fixTypo("pogoda", known, emptyList()))
+        assertNull(Helpers.fixTypo("xyz", known, emptyList()))
+        assertNull(Helpers.fixTypo("pogda", known, listOf("Pogda App")))
+    }
+
+    @Test
+    fun parseBuildNumberVariants() {
+        assertEquals(42, Helpers.parseBuildNumber("Stark HUD #42"))
+        assertNull(Helpers.parseBuildNumber("Stark HUD"))
+    }
+
+    @Test
     fun appEntryKey() {
         assertEquals("com.example/.Main", AppEntry("Example", "com.example", ".Main").key)
         assertEquals("INNE", AppEntry("Example", "com.example", ".Main").cat)

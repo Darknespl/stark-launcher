@@ -118,7 +118,7 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
             true
         }
 
-        index.setOnTouchListener { _, e ->
+        index.setOnTouchListener { v, e ->
             if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE) {
                 for (i in 0 until index.childCount) {
                     val ch = index.getChildAt(i) as TextView
@@ -131,6 +131,7 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
                     }
                 }
             } else if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
                 for (i in 0 until index.childCount) {
                     val ch = index.getChildAt(i) as TextView
                     ch.setTextColor(Holo.SOFT)

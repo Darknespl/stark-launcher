@@ -198,11 +198,18 @@ class StarkBar(private val svc: AccessibilityService) {
         private val ip = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val dst = RectF()
         private val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        private val nowDate = Date()
+        private val iconFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
         private var downY = 0f
         private var fired = false
 
         init {
             Holo.apply(prefs.theme)
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -248,10 +255,11 @@ class StarkBar(private val svc: AccessibilityService) {
             val centerGap = 46 * d // keep the camera punch-hole free
             // left: time + notification icons
             var x = m
-            x += t(c, fmt.format(Date()), x, 13f, Holo.WHITE, Paint.Align.LEFT, Fonts.display) + 10 * d
+            nowDate.time = System.currentTimeMillis()
+            x += t(c, fmt.format(nowDate), x, 13f, Holo.WHITE, Paint.Align.LEFT, Fonts.display) + 10 * d
             val items = NotifService.items
             val icons = items.distinctBy { it.pkg }.mapNotNull { it.icon }
-            ip.colorFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+            ip.colorFilter = iconFilter
             val sz = 13 * d
             val limit = w / 2f - centerGap / 2f
             var shown = 0

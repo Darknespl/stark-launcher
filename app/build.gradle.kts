@@ -12,7 +12,7 @@ android {
     defaultConfig {
         applicationId = "pl.darknespl.starkhud"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         versionCode = runNumber
         versionName = "1.0.$runNumber"
         ndk {
