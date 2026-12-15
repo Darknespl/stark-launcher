@@ -69,6 +69,24 @@ class HelpersTest {
     }
 
     @Test
+    fun scamShieldDetectsPhishing() {
+        assertEquals(true, Helpers.isLikelyScam("InPost: Twoja paczka czeka, dopłać 1,99 zł na inpost-doplata.xyz pilne"))
+        assertEquals(true, Helpers.isLikelyScam("Bank: konto zostanie zablokowane, potwierdź płatność http://bank-verify.top"))
+        assertEquals(false, Helpers.isLikelyScam("Cześć, paczka dojdzie jutro, pozdrawiam"))
+        assertEquals(false, Helpers.isLikelyScam("Spotkanie o 18, nie zapomnij"))
+    }
+
+    @Test
+    fun notificationSummaryGroups() {
+        assertEquals("Brak nowych powiadomień, sir.", Helpers.notificationSummary(emptyList()))
+        assertEquals("Masz 1 powiadomienie: Gmail.", Helpers.notificationSummary(listOf("Gmail")))
+        assertEquals(
+            "Masz 5 powiadomień: WhatsApp ×3, Gmail ×2.",
+            Helpers.notificationSummary(listOf("WhatsApp", "Gmail", "WhatsApp", "WhatsApp", "Gmail"))
+        )
+    }
+
+    @Test
     fun appEntryKey() {
         assertEquals("com.example/.Main", AppEntry("Example", "com.example", ".Main").key)
         assertEquals("INNE", AppEntry("Example", "com.example", ".Main").cat)

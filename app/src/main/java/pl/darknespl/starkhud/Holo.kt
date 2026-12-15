@@ -22,7 +22,10 @@ object Holo {
         Theme("jarvis", "J.A.R.V.I.S.", 0xFF00E5FF.toInt(), 0xFF7FEFFF.toInt(), 0xFF0B3A44.toInt(), 0xFF0B5562.toInt(), 0xFFE6FCFF.toInt(), 0xFF03070B.toInt()),
         Theme("mark42", "MARK 42", 0xFFFFB300.toInt(), 0xFFFFD27F.toInt(), 0xFF3D1A08.toInt(), 0xFF6E2A10.toInt(), 0xFFFFF3E0.toInt(), 0xFF0A0403.toInt()),
         Theme("warmachine", "WAR MACHINE", 0xFFB0C4D0.toInt(), 0xFFD5E1E8.toInt(), 0xFF22303A.toInt(), 0xFF3A4C58.toInt(), 0xFFF2F6F8.toInt(), 0xFF05080A.toInt()),
-        Theme("stealth", "STEALTH", 0xFFE8E8E8.toInt(), 0xFF9E9E9E.toInt(), 0xFF262626.toInt(), 0xFF3A3A3A.toInt(), 0xFFFFFFFF.toInt(), 0xFF050505.toInt())
+        Theme("stealth", "STEALTH", 0xFFE8E8E8.toInt(), 0xFF9E9E9E.toInt(), 0xFF262626.toInt(), 0xFF3A3A3A.toInt(), 0xFFFFFFFF.toInt(), 0xFF050505.toInt()),
+        Theme("hulkbuster", "HULKBUSTER", 0xFFFF5722.toInt(), 0xFFFFAB91.toInt(), 0xFF3E1408.toInt(), 0xFF6E2A10.toInt(), 0xFFFFF3E0.toInt(), 0xFF0D0300.toInt()),
+        Theme("mark3", "MARK III", 0xFFFFD54F.toInt(), 0xFFFFECB3.toInt(), 0xFF4A0E0E.toInt(), 0xFF7F1D1D.toInt(), 0xFFFFF8E1.toInt(), 0xFF0D0202.toInt()),
+        Theme("friday", "F.R.I.D.A.Y.", 0xFF69F0AE.toInt(), 0xFFB9F6CA.toInt(), 0xFF0B3524.toInt(), 0xFF14532D.toInt(), 0xFFE8FFF3.toInt(), 0xFF020A06.toInt())
     )
 
     var theme: Theme = THEMES[0]

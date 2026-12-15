@@ -71,6 +71,42 @@ object Helpers {
     fun parseBuildNumber(releaseName: String): Int? =
         Regex("#(\\d+)").find(releaseName)?.groupValues?.get(1)?.toIntOrNull()
 
+    /**
+     * Anti-scam shield: scores a message/notification text 0..100.
+     * High score = likely phishing (link + payment/urgency/bank wording).
+     */
+    fun scamScore(text: String): Int {
+        val t = text.lowercase(Locale.ROOT)
+        var score = 0
+        val hasLink = Regex("https?://|www\\.|\\b[a-z0-9-]+\\.(pl|com|net|org|info|xyz|top|click|link)\\b").containsMatchIn(t)
+        if (hasLink) score += 30
+        val payment = listOf("dopłat", "doplat", "zapłać", "zaplac", "płatność", "platnosc", "przelew", "karta", "blik", "kod blik", "potwierdź płatność", "potwierdz platnosc", "należność", "naleznosc", "faktura", "rachunek")
+        if (payment.any { t.contains(it) }) score += 30
+        val urgency = listOf("pilne", "natychmiast", "ostatnia szansa", "konto zostanie", "zablokowan", "wygasa", "24 godziny", "24h", "niezwłocznie", "niezwlocznie")
+        if (urgency.any { t.contains(it) }) score += 20
+        val impersonation = listOf("bank", "poczta", "inpost", "kurier", "paczka", "zus", "urząd", "urzad", "policja", "netflix", "allegro", "olx")
+        if (impersonation.any { t.contains(it) }) score += 15
+        val credential = listOf("hasło", "haslo", "login", "kod sms", "kod weryfikacyjny", "pesel", "dane karty")
+        if (credential.any { t.contains(it) }) score += 25
+        if (!hasLink) score = minOf(score, 40)
+        return minOf(score, 100)
+    }
+
+    fun isLikelyScam(text: String): Boolean = scamScore(text) >= 60
+
+    /** One-line grouped summary, e.g. "5 powiadomień: WhatsApp ×3, Gmail ×2". */
+    fun notificationSummary(apps: List<String>): String {
+        if (apps.isEmpty()) return "Brak nowych powiadomień, sir."
+        val grouped = apps.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+        val parts = grouped.take(4).joinToString(", ") { if (it.value > 1) "${it.key} ×${it.value}" else it.key }
+        val noun = when {
+            apps.size == 1 -> "powiadomienie"
+            apps.size in 2..4 -> "powiadomienia"
+            else -> "powiadomień"
+        }
+        return "Masz ${apps.size} $noun: $parts."
+    }
+
     /** Drawer category for an app, from its Android category and package name. */
     fun categorize(pkg: String, appCat: Int): String {
         val p = pkg.lowercase(Locale.ROOT)

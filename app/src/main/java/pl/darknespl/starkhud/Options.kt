@@ -127,6 +127,8 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         }
 
         section("AUTOMATYZACJE I ASYSTENT")
+        row("Tarcza antyoszustwowa (SMS i linki)", onOff(p.scamShield)) { p.scamShield = !p.scamShield }
+        row("Poranny briefing", onOff(p.morningBriefing)) { p.morningBriefing = !p.morningBriefing }
         row("Automatyzacje", "${a.activeRules()} aktywnych ›") {
             hide()
             a.showAutomations()

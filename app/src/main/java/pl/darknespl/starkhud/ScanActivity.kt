@@ -44,7 +44,7 @@ class ScanActivity : ComponentActivity() {
 
     companion object {
         const val REQ_CAMERA = 31
-        val MODES = listOf("OBIEKTY", "TEKST", "KODY")
+        val MODES = listOf("OBIEKTY", "DOKUMENT", "KODY")
         private val PL = mapOf(
             "fashion good" to "ubranie", "food" to "jedzenie", "home good" to "przedmiot", "place" to "miejsce", "plant" to "roślina",
             "person" to "osoba", "dog" to "pies", "cat" to "kot", "car" to "samochód", "bicycle" to "rower", "bird" to "ptak",

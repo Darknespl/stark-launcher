@@ -1,8 +1,13 @@
 # Stark HUD
 
-Eksperymentalny launcher w stylu J.A.R.V.I.S. dla Androida: HUD z głosem,
-terminal łączności (SMS), agent ułatwień dostępu, skaner, tryb hełmu,
-automatyzacje i pamięć długoterminowa.
+Launcher w stylu J.A.R.V.I.S. dla Androida: HUD z głosem, terminal łączności
+(SMS), agent ułatwień dostępu, skaner dokumentów, tryb hełmu, automatyzacje,
+pamięć długoterminowa, poranny briefing, tarcza antyoszustwowa (ostrzega przed
+podejrzanymi SMS-ami i linkami), streszczanie powiadomień i motywy zbroi
+(J.A.R.V.I.S., Mark 42, War Machine, Stealth, Hulkbuster, Mark III, F.R.I.D.A.Y.).
+
+Klucz Gemini API jest przechowywany w postaci zaszyfrowanej kluczem z Android
+Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
 
 > **Status:** projekt osobisty, aktywnie rozwijany. Najnowsze wydanie buduje się
 > automatycznie w GitHub Actions, ale aplikacja nie jest jeszcze wydaniem
