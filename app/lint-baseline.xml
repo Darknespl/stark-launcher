@@ -1,0 +1,591 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint (baseline from build 38, stabilization stage 2)">
+  <issue id="ApplySharedPref" severity="Warning" message="Consider using `apply()` instead; `commit` writes its data to persistent storage immediately, whereas `apply` will handle it in the background" errorLine1="                    .commit()" errorLine2="                     ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1425" column="22" />
+  </issue>
+  <issue id="InlinedApi" severity="Warning" message="Field requires API level 31 (current min is 26): `android.media.AudioDeviceInfo#TYPE_BLE_HEADSET`" errorLine1="        android.media.AudioDeviceInfo.TYPE_BLE_HEADSET" errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="226" column="9" />
+  </issue>
+  <issue id="InlinedApi" severity="Warning" message="Field requires API level 30 (current min is 26): `android.view.HapticFeedbackConstants#CONFIRM`" errorLine1="                    overlay.performHapticFeedback(HapticFeedbackConstants.CONFIRM)" errorLine2="                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="308" column="51" />
+  </issue>
+  <issue id="InternalInsetResource" severity="Warning" message="Using internal inset dimension resource `status_bar_height` is not supported" errorLine1="        val id = svc.resources.getIdentifier(&quot;status_bar_height&quot;, &quot;dimen&quot;, &quot;android&quot;)" errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="51" column="18" />
+  </issue>
+  <issue id="OldTargetApi" severity="Warning" message="Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES` javadoc for details." errorLine1="        targetSdk = 34" errorLine2="        ~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="15" column="9" />
+  </issue>
+  <issue id="UnspecifiedRegisterReceiverFlag" severity="Warning" message="`r` is missing `RECEIVER_EXPORTED` or `RECEIVER_NOT_EXPORTED` flag for unprotected broadcasts registered for an IntentFilter that cannot be inspected by lint" errorLine1="            registerReceiver(r, f)" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="540" column="13" />
+  </issue>
+  <issue id="AndroidGradlePluginVersion" severity="Warning" message="A newer version of Gradle than 8.11.1 is available: 8.14.9" errorLine1="distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip" errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="gradle-wrapper.properties" line="3" column="17" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of com.google.mlkit:genai-prompt than 1.0.0-beta4 is available: 1.0.0" errorLine1="    implementation(&quot;com.google.mlkit:genai-prompt:1.0.0-beta4&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="55" column="20" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of androidx.activity:activity than 1.9.3 is available: 1.13.0" errorLine1="    implementation(&quot;androidx.activity:activity:1.9.3&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="57" column="20" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of androidx.camera:camera-camera2 than 1.4.2 is available: 1.7.0" errorLine1="    implementation(&quot;androidx.camera:camera-camera2:1.4.2&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="58" column="20" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of androidx.camera:camera-lifecycle than 1.4.2 is available: 1.7.0" errorLine1="    implementation(&quot;androidx.camera:camera-lifecycle:1.4.2&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="59" column="20" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of androidx.camera:camera-view than 1.4.2 is available: 1.7.0" errorLine1="    implementation(&quot;androidx.camera:camera-view:1.4.2&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="60" column="20" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of androidx.camera:camera-mlkit-vision than 1.4.2 is available: 1.7.0" errorLine1="    implementation(&quot;androidx.camera:camera-mlkit-vision:1.4.2&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="61" column="20" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of com.google.android.gms:play-services-mlkit-text-recognition than 19.0.1 is available: 19.0.2" errorLine1="    implementation(&quot;com.google.android.gms:play-services-mlkit-text-recognition:19.0.1&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="64" column="20" />
+  </issue>
+  <issue id="GradleDependency" severity="Warning" message="A newer version of com.google.mediapipe:tasks-vision than 0.10.14 is available: 1.4.0" errorLine1="    implementation(&quot;com.google.mediapipe:tasks-vision:0.10.14&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="67" column="20" />
+  </issue>
+  <issue id="LockedOrientationActivity" severity="Warning" message="Expecting `android:screenOrientation=&quot;unspecified&quot;` or `&quot;fullSensor&quot;` for this activity so the user can use the application in any orientation and provide a great experience on Chrome OS devices" errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="56" column="13" />
+  </issue>
+  <issue id="LockedOrientationActivity" severity="Warning" message="Expecting `android:screenOrientation=&quot;unspecified&quot;` or `&quot;fullSensor&quot;` for this activity so the user can use the application in any orientation and provide a great experience on Chrome OS devices" errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="82" column="13" />
+  </issue>
+  <issue id="LockedOrientationActivity" severity="Warning" message="Expecting `android:screenOrientation=&quot;unspecified&quot;` or `&quot;fullSensor&quot;` for this activity so the user can use the application in any orientation and provide a great experience on Chrome OS devices" errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="88" column="13" />
+  </issue>
+  <issue id="LockedOrientationActivity" severity="Warning" message="Expecting `android:screenOrientation=&quot;unspecified&quot;` or `&quot;fullSensor&quot;` for this activity so the user can use the application in any orientation and provide a great experience on Chrome OS devices" errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="114" column="13" />
+  </issue>
+  <issue id="LockedOrientationActivity" severity="Warning" message="Expecting `android:screenOrientation=&quot;unspecified&quot;` or `&quot;fullSensor&quot;` for this activity so the user can use the application in any orientation and provide a great experience on Chrome OS devices" errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="119" column="13" />
+  </issue>
+  <issue id="LockedOrientationActivity" severity="Warning" message="Expecting `android:screenOrientation=&quot;unspecified&quot;` or `&quot;fullSensor&quot;` for this activity so the user can use the application in any orientation and provide a great experience on Chrome OS devices" errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="125" column="13" />
+  </issue>
+  <issue id="Aligned16KB" severity="Warning" message="The native library `arm64-v8a/libmediapipe_tasks_vision_jni.so` (from `com.google.mediapipe:tasks-vision:0.10.14`) is not 16 KB aligned" errorLine1="    implementation(&quot;com.google.mediapipe:tasks-vision:0.10.14&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="67" column="20" />
+  </issue>
+  <issue id="Aligned16KB" severity="Warning" message="The native library `arm64-v8a/libmediapipe_tasks_vision_jni.so` (from `com.google.mediapipe:tasks-vision:0.10.14`) is not 16 KB aligned">
+    <location file="libmediapipe_tasks_vision_jni.so" />
+  </issue>
+  <issue id="Aligned16KB" severity="Warning" message="The native library `arm64-v8a/libmediapipe_tasks_vision_jni.so` (from `com.google.mediapipe:tasks-vision:0.10.14`) is not 16 KB aligned">
+    <location file="libmediapipe_tasks_vision_jni.so" />
+  </issue>
+  <issue id="DiscouragedApi" severity="Warning" message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed." errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="56" column="13" />
+  </issue>
+  <issue id="DiscouragedApi" severity="Warning" message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed." errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="82" column="13" />
+  </issue>
+  <issue id="DiscouragedApi" severity="Warning" message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed." errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="88" column="13" />
+  </issue>
+  <issue id="DiscouragedApi" severity="Warning" message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed." errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="114" column="13" />
+  </issue>
+  <issue id="DiscouragedApi" severity="Warning" message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed." errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="119" column="13" />
+  </issue>
+  <issue id="DiscouragedApi" severity="Warning" message="Should not restrict activity to fixed orientation. This may not be suitable for different form factors, causing the app to be letterboxed." errorLine1="            android:screenOrientation=&quot;portrait&quot;" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/AndroidManifest.xml" line="125" column="13" />
+  </issue>
+  <issue id="DiscouragedApi" severity="Warning" message="Use of this function is discouraged because resource reflection makes it harder to perform build optimizations and compile-time verification of code. It is much more efficient to retrieve resources by identifier (e.g. `R.foo.bar`) than by name (e.g. `getIdentifier(&quot;bar&quot;, &quot;foo&quot;, null)`)." errorLine1="        val id = svc.resources.getIdentifier(&quot;status_bar_height&quot;, &quot;dimen&quot;, &quot;android&quot;)" errorLine2="                               ~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="51" column="32" />
+  </issue>
+  <issue id="ChromeOsAbiSupport" severity="Warning" message="Missing x86_64 ABI support for ChromeOS" errorLine1="            abiFilters += listOf(&quot;arm64-v8a&quot;)" errorLine2="                          ~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="19" column="27" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="                val sh = BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)" errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="918" column="26" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="                sh.setLocalMatrix(Matrix().apply {" errorLine2="                                  ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="920" column="35" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            p.shader = LinearGradient(0f, sy - 60 * d, 0f, sy + 60 * d," errorLine2="                       ^">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="198" column="24" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            p.shader = LinearGradient(0f, sy - 60 * d, 0f, sy + 60 * d," errorLine2="                       ^">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="198" column="24" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="                val sh = BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)" errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="337" column="26" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="                sh.setLocalMatrix(Matrix().apply {" errorLine2="                                  ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="339" column="35" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            val path = android.graphics.Path()" errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="358" column="24" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="                val sh = BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)" errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="464" column="26" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="                sh.setLocalMatrix(Matrix().apply { postScale(k, k); postTranslate(pcx - photo.width * k / 2f, pcy - photo.height * k / 2f) })" errorLine2="                                  ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="466" column="35" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            txt(c, &quot;PIERWSZY KONTAKT: &quot; + (if (s.first &gt; 0) fmt.format(java.util.Date(s.first)) else &quot;--&quot;), tx, 186 * d, 10f, Holo.SOFT, Fonts.mono)" errorLine2="                                                                       ~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="485" column="72" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        text(canvas, timeFmt.format(Date()), rx, ly + 18 * d, 16f, Holo.WHITE, Paint.Align.RIGHT, Fonts.display)" errorLine2="                                    ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HelmetOverlay.kt" line="163" column="37" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        val fr = RectF(m, m, w - m, h - m)" errorLine2="                 ~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HelmetOverlay.kt" line="199" column="18" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        fill.shader = android.graphics.RadialGradient(cx, cy + h * 0.32f, w * 0.5f, Holo.withAlpha(accent, 0x30), 0, android.graphics.Shader.TileMode.CLAMP)" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HoloLabView.kt" line="321" column="23" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        fill.shader = android.graphics.RadialGradient(cx, cy + h * 0.32f, w * 0.5f, Holo.withAlpha(accent, 0x30), 0, android.graphics.Shader.TileMode.CLAMP)" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HoloLabView.kt" line="321" column="23" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        val a = FloatArray(3)" errorLine2="                ~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HoloLabView.kt" line="342" column="17" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        val b = FloatArray(3)" errorLine2="                ~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HoloLabView.kt" line="343" column="17" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            barPaint.colorFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)" errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="275" column="36" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            barPaint.colorFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)" errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="275" column="36" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        val clock = timeFmt.format(Date())" errorLine2="                                   ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="306" column="36" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        text(canvas, secFmt.format(Date()), left + clockW + 8 * d, y, 16f, Holo.SOFT, face = Fonts.display)" errorLine2="                                   ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="309" column="36" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        text(canvas, dateFmt.format(Date()).uppercase(pl), left, y, 14f, Holo.SOFT, spacing = 0.08f)" errorLine2="                                    ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="311" column="37" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="        corners(canvas, RectF(m, topInset + m, w - m, h - m), 34 * d)" errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanOverlay.kt" line="45" column="25" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            x += t(c, fmt.format(Date()), x, 13f, Holo.WHITE, Paint.Align.LEFT, Fonts.display) + 10 * d" errorLine2="                                 ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="251" column="34" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            ip.colorFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)" errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="254" column="30" />
+  </issue>
+  <issue id="DrawAllocation" severity="Warning" message="Avoid object allocations during draw/layout operations (preallocate and reuse instead)" errorLine1="            ip.colorFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)" errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="254" column="30" />
+  </issue>
+  <issue id="Recycle" severity="Warning" message="This `Cursor` should be freed up after use with `#close()`" errorLine1="            contentResolver.query(" errorLine2="                            ~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="280" column="29" />
+  </issue>
+  <issue id="Recycle" severity="Warning" message="This `Cursor` should be freed up after use with `#close()`" errorLine1="            contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI), null, null, null)?.use { c -&gt;" errorLine2="                            ~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="309" column="29" />
+  </issue>
+  <issue id="Recycle" severity="Warning" message="This `OutputStream` should be freed up after use with `#close()`" errorLine1="            contentResolver.openOutputStream(uri)?.use { it.write(prefs.exportJson().toByteArray()) }" errorLine2="                            ~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1575" column="29" />
+  </issue>
+  <issue id="ObsoleteSdkInt" severity="Warning" message="Unnecessary; `SDK_INT` is always &gt;= 26" errorLine1="        val h = if (android.os.Build.VERSION.SDK_INT &gt;= 26) n.hintText?.toString()?.trim().orEmpty() else &quot;&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/AgentService.kt" line="214" column="21" />
+  </issue>
+  <issue id="ObsoleteSdkInt" severity="Warning" message="Unnecessary; `SDK_INT` is never &lt; 26" errorLine1="        if (Build.VERSION.SDK_INT &lt; 26) return" errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="2476" column="13" />
+  </issue>
+  <issue id="Overdraw" severity="Warning" message="Possible overdraw: Root element paints background `@color/bg` with a theme that also paints a background (inferred theme is `@style/Hud`)" errorLine1="    android:background=&quot;@color/bg&quot;&gt;" errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="6" column="5" />
+  </issue>
+  <issue id="UnusedResources" severity="Warning" message="The resource `R.drawable.ring` appears to be unused" errorLine1="&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot; android:shape=&quot;oval&quot;&gt;" errorLine2="^">
+    <location file="src/main/res/drawable/ring.xml" line="2" column="1" />
+  </issue>
+  <issue id="UnusedResources" severity="Warning" message="The resource `R.drawable.term_bg` appears to be unused" errorLine1="&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot; android:shape=&quot;rectangle&quot;&gt;" errorLine2="^">
+    <location file="src/main/res/drawable/term_bg.xml" line="2" column="1" />
+  </issue>
+  <issue id="ViewConstructor" severity="Warning" message="Custom view `Avatar` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`" errorLine1="    class Avatar(ctx: Context, name: String, private val photo: Bitmap?, private val hot: Boolean) : View(ctx) {" errorLine2="          ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="904" column="11" />
+  </issue>
+  <issue id="ViewConstructor" severity="Warning" message="Custom view `ParticleFx` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`" errorLine1="    class ParticleFx(ctx: Context, private val from: RectF, private val done: () -&gt; Unit) : View(ctx) {" errorLine2="          ~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="215" column="11" />
+  </issue>
+  <issue id="ViewConstructor" severity="Warning" message="Custom view `IncomingFx` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`" errorLine1="    class IncomingFx(ctx: Context, private val name: String, private val photo: Bitmap?, private val number: String) : View(ctx) {" errorLine2="          ~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="286" column="11" />
+  </issue>
+  <issue id="ViewConstructor" severity="Warning" message="Custom view `Dossier` is missing constructor used by tools: `(Context)` or `(Context,AttributeSet)` or `(Context,AttributeSet,int)`" errorLine1="    class Dossier(ctx: Context, private val name: String, private val number: String, private val photo: Bitmap?, private val s: Stats) : View(ctx) {" errorLine2="          ~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsFx.kt" line="426" column="11" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="            contentResolver.registerContentObserver(Uri.parse(&quot;content://sms&quot;), true, observer)" errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="198" column="53" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                Uri.parse(&quot;content://sms&quot;)," errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="281" column="17" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                        contentResolver.openInputStream(Uri.parse(p))?.use { photo = BitmapFactory.decodeStream(it) }" errorLine2="                                                        ~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="313" column="57" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                startActivity(Intent(Intent.ACTION_DIAL, Uri.parse(&quot;tel:&quot; + Uri.encode(openAddress))))" errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="466" column="58" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension property `View.isVisible` instead?" errorLine1="        get() = host.visibility == View.VISIBLE" errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Drawer.kt" line="44" column="17" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `Canvas.withTranslation` instead?" errorLine1="        c.save()" errorLine2="        ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="585" column="9" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX function `createBitmap` instead?" errorLine1="        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)" errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Icons.kt" line="16" column="17" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX function `createBitmap` instead?" errorLine1="        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)" errorLine2="                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/LockWallpaper.kt" line="28" column="19" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(&quot;package:$packageName&quot;)))" errorLine2="                                                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="687" column="80" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                    2 -&gt; safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(&quot;package:&quot; + app.pkg)))" errorLine2="                                                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="818" column="89" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                    3 -&gt; safeStart(Intent(Intent.ACTION_DELETE, Uri.parse(&quot;package:&quot; + app.pkg)))" errorLine2="                                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="819" column="65" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                    safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES_PAGE)))" errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1409" column="58" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="                getSharedPreferences(&quot;stark&quot;, Context.MODE_PRIVATE).edit()" errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1423" column="17" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(url)))" errorLine2="                                                     ~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1444" column="54" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="            safeStart(Intent(Intent.ACTION_SENDTO, Uri.parse(&quot;smsto:&quot; + Uri.encode(hit.number))))" errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1693" column="52" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="            safeStart(Intent(action, Uri.parse(&quot;tel:&quot; + Uri.encode(hit.number))))" errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1697" column="38" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(&quot;https://aistudio.google.com/apikey&quot;)))" errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="1967" column="54" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(&quot;package:$packageName&quot;)))" errorLine2="                                                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="2079" column="80" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(&quot;https://www.google.com/maps/dir/?api=1&amp;destination=$lat,$lon&amp;travelmode=walking&quot;)))" errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="2191" column="54" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="            safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(&quot;https://www.google.com/search?q=&quot; + Uri.encode(q))))" errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/MainActivity.kt" line="2871" column="50" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX function `createBitmap` instead?" errorLine1="            val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/NotifService.kt" line="108" column="21" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension property `View.isVisible` instead?" errorLine1="        get() = host.visibility == View.VISIBLE" errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Options.kt" line="15" column="17" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;fav&quot;, v.joinToString(&quot;|&quot;)).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="12" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putStringSet(&quot;hidden&quot;, HashSet(v)).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="16" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="    fun bump(key: String) = p.edit().putInt(&quot;c_$key&quot;, count(key) + 1).apply()" errorLine2="                            ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="20" column="29" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;city&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="24" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putFloat(&quot;lat&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="28" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putFloat(&quot;lon&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="32" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;voice&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="36" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putLong(&quot;upd&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="40" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;night&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="44" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;brief&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="48" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;theme&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="52" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putInt(&quot;voiceIdx&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="56" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;voiceFx&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="60" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;ping&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="64" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;sounds&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="68" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;onboarded&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="72" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;lowWarned&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="76" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;crash&quot;, v).commit().let { }" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="80" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;aiMode&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="84" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;geminiKey&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="88" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;geminiModel&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="92" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;memory&quot;, v.joinToString(&quot;\n&quot;)).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="96" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;notes&quot;, v.joinToString(&quot;\n&quot;)).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="100" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;rules&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="104" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;history&quot;, v.joinToString(&quot;\n&quot;)).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="108" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;proactive&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="112" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;wakeWord&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="116" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putStringSet(&quot;proDone&quot;, HashSet(v)).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="120" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putInt(&quot;lastSeenBuild&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="124" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;hideBar&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="128" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;cloudVoice&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="132" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;ttsVoice&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="136" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;ttsModel&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="140" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;conversation&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="144" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;chat&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="148" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        val e = p.edit()" errorLine2="                ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="171" column="17" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;stepDay&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="197" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putFloat(&quot;stepBase&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="201" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putString(&quot;parking&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="206" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;notifAsked&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="210" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `SharedPreferences.edit` instead?" errorLine1="        set(v) = p.edit().putBoolean(&quot;globalBar&quot;, v).apply()" errorLine2="                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Prefs.kt" line="215" column="18" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))" errorLine2="                                                                     ~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="388" column="70" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(&quot;https://www.google.com/search?q=&quot; + Uri.encode(c.rawValue ?: &quot;&quot;))))" errorLine2="                                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="396" column="70" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension property `View.isVisible` instead?" errorLine1="        get() = host.visibility == View.VISIBLE" errorLine2="                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="28" column="17" />
+  </issue>
+  <issue id="UseKtx" severity="Warning" message="Use the KTX extension function `String.toUri` instead?" errorLine1="            val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(RELEASES_PAGE)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)" errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Updater.kt" line="63" column="48" />
+  </issue>
+  <issue id="KtxExtensionAvailable" severity="Hint" message="Add suffix `-ktx` to enable the Kotlin extensions for this library" errorLine1="    implementation(&quot;androidx.activity:activity:1.9.3&quot;)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="build.gradle.kts" line="57" column="20" />
+  </issue>
+  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view ``LinearLayout`` has `setOnTouchListener` called on it but does not override `performClick`" errorLine1="        index.setOnTouchListener { _, e -&gt;" errorLine2="        ^">
+    <location file="src/main/java/pl/darknespl/starkhud/Drawer.kt" line="121" column="9" />
+  </issue>
+  <issue id="ClickableViewAccessibility" severity="Warning" message="`onTouch` lambda should call `View#performClick` when a click is detected" errorLine1="        index.setOnTouchListener { _, e -&gt;" errorLine2="                                 ^">
+    <location file="src/main/java/pl/darknespl/starkhud/Drawer.kt" line="121" column="34" />
+  </issue>
+  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view `HoloLabView` overrides `onTouchEvent` but not `performClick`" errorLine1="    override fun onTouchEvent(e: MotionEvent): Boolean {" errorLine2="                 ~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HoloLabView.kt" line="205" column="18" />
+  </issue>
+  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view `HudView` overrides `onTouchEvent` but not `performClick`" errorLine1="    override fun onTouchEvent(event: MotionEvent): Boolean {" errorLine2="                 ~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/HudView.kt" line="159" column="18" />
+  </issue>
+  <issue id="ClickableViewAccessibility" severity="Warning" message="Custom view `BarView` overrides `onTouchEvent` but not `performClick`" errorLine1="        override fun onTouchEvent(e: MotionEvent): Boolean {" errorLine2="                     ~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/StarkBar.kt" line="208" column="22" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        title.text = &quot;TRANSMISJE&quot;" errorLine2="                      ~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="354" column="23" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        subtitle.text = &quot;ŁĄCZNOŚĆ  //  TERMINAL SMS&quot;" errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="355" column="26" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        subtitle.text = &quot;ŁĄCZNOŚĆ  //  ${ts.size} KANAŁÓW&quot; + if (unreadTotal &gt; 0) &quot;  //  $unreadTotal NOWYCH&quot; else &quot;&quot;" errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="375" column="25" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        subtitle.text = &quot;ŁĄCZNOŚĆ  //  ${ts.size} KANAŁÓW&quot; + if (unreadTotal &gt; 0) &quot;  //  $unreadTotal NOWYCH&quot; else &quot;&quot;" errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="375" column="25" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        subtitle.text = &quot;ŁĄCZNOŚĆ  //  ${ts.size} KANAŁÓW&quot; + if (unreadTotal &gt; 0) &quot;  //  $unreadTotal NOWYCH&quot; else &quot;&quot;" errorLine2="                         ~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="375" column="26" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        subtitle.text = &quot;ŁĄCZNOŚĆ  //  ${ts.size} KANAŁÓW&quot; + if (unreadTotal &gt; 0) &quot;  //  $unreadTotal NOWYCH&quot; else &quot;&quot;" errorLine2="                                                 ~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="375" column="50" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                subtitle.text = &quot;KANAŁ  //  ${if (w.name != address) address else &quot;NIEZNANY NADAWCA&quot;}&quot;" errorLine2="                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="533" column="33" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                subtitle.text = &quot;KANAŁ  //  ${if (w.name != address) address else &quot;NIEZNANY NADAWCA&quot;}&quot;" errorLine2="                                 ~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/CommsActivity.kt" line="533" column="34" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                    tv.text = &quot;// &quot; + row.title" errorLine2="                              ~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Drawer.kt" line="297" column="31" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                result.text = &quot;Bez dostępu do aparatu skaner nie zadziała, sir.&quot;" errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="181" column="32" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                result.text = &quot;Celuj w obiekt, sir…&quot;" errorLine2="                               ~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="243" column="32" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                result.text = &quot;Celuj w tekst, sir…&quot;" errorLine2="                               ~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="249" column="32" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                result.text = &quot;Celuj w kod QR lub kreskowy, sir…&quot;" errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="255" column="32" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                    result.text = &quot;ANALIZA:  &quot; + top.joinToString(&quot;  ·  &quot;) { &quot;${plName(it.text)} ${(it.confidence * 100).toInt()}%&quot; }" errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="288" column="35" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                    result.text = &quot;ANALIZA:  &quot; + top.joinToString(&quot;  ·  &quot;) { &quot;${plName(it.text)} ${(it.confidence * 100).toInt()}%&quot; }" errorLine2="                                   ~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="288" column="36" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        result.text = &quot;Skopiowano, sir.\n&quot; + s.take(200)" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="410" column="23" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        result.text = &quot;Skopiowano, sir.\n&quot; + s.take(200)" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="410" column="23" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        result.text = &quot;Skopiowano, sir.\n&quot; + s.take(200)" errorLine2="                       ~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/ScanActivity.kt" line="410" column="24" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        status.text = &quot;SIEĆ: &quot; + a.networkLabel() + &quot;   |   DŹWIĘK: &quot; + a.soundModeLabel()" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="276" column="23" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        status.text = &quot;SIEĆ: &quot; + a.networkLabel() + &quot;   |   DŹWIĘK: &quot; + a.soundModeLabel()" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="276" column="23" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        status.text = &quot;SIEĆ: &quot; + a.networkLabel() + &quot;   |   DŹWIĘK: &quot; + a.soundModeLabel()" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="276" column="23" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        status.text = &quot;SIEĆ: &quot; + a.networkLabel() + &quot;   |   DŹWIĘK: &quot; + a.soundModeLabel()" errorLine2="                       ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="276" column="24" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        status.text = &quot;SIEĆ: &quot; + a.networkLabel() + &quot;   |   DŹWIĘK: &quot; + a.soundModeLabel()" errorLine2="                                                     ~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="276" column="54" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        soundBtn.text = &quot;DŹWIĘK\n&quot; + a.soundModeLabel()" errorLine2="                        ~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="279" column="25" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        soundBtn.text = &quot;DŹWIĘK\n&quot; + a.soundModeLabel()" errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="279" column="25" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        soundBtn.text = &quot;DŹWIĘK\n&quot; + a.soundModeLabel()" errorLine2="                         ~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/Shade.kt" line="279" column="26" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        status.text = &quot;Przygotowuję moduł językowy: ${lang.name}… (za pierwszym razem pobieranie ~30 MB)&quot;" errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="152" column="23" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        status.text = &quot;Przygotowuję moduł językowy: ${lang.name}… (za pierwszym razem pobieranie ~30 MB)&quot;" errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="152" column="24" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        status.text = &quot;Przygotowuję moduł językowy: ${lang.name}… (za pierwszym razem pobieranie ~30 MB)&quot;" errorLine2="                                                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="152" column="65" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                    status.text = &quot;Gotowe  ·  polski ↔ ${lang.name.lowercase(Locale(&quot;pl&quot;, &quot;PL&quot;))}  ·  działa offline&quot;" errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="159" column="35" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                    status.text = &quot;Gotowe  ·  polski ↔ ${lang.name.lowercase(Locale(&quot;pl&quot;, &quot;PL&quot;))}  ·  działa offline&quot;" errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="159" column="36" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                    status.text = &quot;Gotowe  ·  polski ↔ ${lang.name.lowercase(Locale(&quot;pl&quot;, &quot;PL&quot;))}  ·  działa offline&quot;" errorLine2="                                                                                                 ~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="159" column="98" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="            }?.addOnFailureListener { e -&gt; status.text = &quot;Błąd pobierania: ${e.message}&quot; }" errorLine2="                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="161" column="58" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="            }?.addOnFailureListener { e -&gt; status.text = &quot;Błąd pobierania: ${e.message}&quot; }" errorLine2="                                                          ~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="161" column="59" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        }?.addOnFailureListener { e -&gt; status.text = &quot;Błąd pobierania: ${e.message}&quot; }" errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="162" column="54" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        }?.addOnFailureListener { e -&gt; status.text = &quot;Błąd pobierania: ${e.message}&quot; }" errorLine2="                                                      ~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="162" column="55" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="            status.text = &quot;Chwileczkę, moduł językowy jeszcze się pobiera…&quot;" errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="182" column="28" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="            status.text = &quot;Rozpoznawanie mowy jest niedostępne.&quot;" errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="194" column="28" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        status.text = &quot;Tłumaczę…&quot;" errorLine2="                       ~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="206" column="24" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="            status.text = &quot;Gotowe  ·  polski ↔ ${lang.name.lowercase(Locale(&quot;pl&quot;, &quot;PL&quot;))}&quot;" errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="208" column="27" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="            status.text = &quot;Gotowe  ·  polski ↔ ${lang.name.lowercase(Locale(&quot;pl&quot;, &quot;PL&quot;))}&quot;" errorLine2="                           ~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="208" column="28" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                bottomText.text = &quot;Ty:  $said&quot;" errorLine2="                                  ~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="210" column="35" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                bottomText.text = &quot;Ty:  $said&quot;" errorLine2="                                   ~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="210" column="36" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="                bottomText.text = &quot;Rozmówca:  $out&quot;" errorLine2="                                  ~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="215" column="35" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="                bottomText.text = &quot;Rozmówca:  $out&quot;" errorLine2="                                   ~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="215" column="36" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="Do not concatenate text displayed with `setText`. Use resource string with placeholders." errorLine1="        }.addOnFailureListener { e -&gt; status.text = &quot;Błąd tłumaczenia: ${e.message}&quot; }" errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="218" column="53" />
+  </issue>
+  <issue id="SetTextI18n" severity="Warning" message="String literal in `setText` can not be translated. Use Android resources instead." errorLine1="        }.addOnFailureListener { e -&gt; status.text = &quot;Błąd tłumaczenia: ${e.message}&quot; }" errorLine2="                                                     ~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/pl/darknespl/starkhud/TranslatorActivity.kt" line="218" column="54" />
+  </issue>
+  <issue id="HardcodedText" severity="Warning" message="Hardcoded string &quot;MUZYKA&quot;, should use `@string` resource" errorLine1="                    android:text=&quot;MUZYKA&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="85" column="21" />
+  </issue>
+  <issue id="HardcodedText" severity="Warning" message="Hardcoded string &quot;Poprzedni&quot;, should use `@string` resource" errorLine1="                    android:contentDescription=&quot;Poprzedni&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="93" column="21" />
+  </issue>
+  <issue id="HardcodedText" severity="Warning" message="Hardcoded string &quot;Graj / pauza&quot;, should use `@string` resource" errorLine1="                    android:contentDescription=&quot;Graj / pauza&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="101" column="21" />
+  </issue>
+  <issue id="HardcodedText" severity="Warning" message="Hardcoded string &quot;Następny&quot;, should use `@string` resource" errorLine1="                    android:contentDescription=&quot;Następny&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="109" column="21" />
+  </issue>
+  <issue id="HardcodedText" severity="Warning" message="Hardcoded string &quot;JARVIS &gt;&quot;, should use `@string` resource" errorLine1="                    android:text=&quot;JARVIS &amp;gt;&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="135" column="21" />
+  </issue>
+  <issue id="HardcodedText" severity="Warning" message="Hardcoded string &quot;otwórz, policz, zapytaj…&quot;, should use `@string` resource" errorLine1="                    android:hint=&quot;otwórz, policz, zapytaj…&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="145" column="21" />
+  </issue>
+  <issue id="HardcodedText" severity="Warning" message="Hardcoded string &quot;Mów&quot;, should use `@string` resource" errorLine1="                    android:contentDescription=&quot;Mów&quot;" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/res/layout/activity_main.xml" line="158" column="21" />
+  </issue>
+</issues>

@@ -1,0 +1,77 @@
+package pl.darknespl.starkhud
+
+import android.content.pm.ApplicationInfo
+import java.util.Locale
+
+/** One launchable app shown in the HUD drawer and orbit. */
+data class AppEntry(val label: String, val pkg: String, val cls: String, val cat: String = "INNE") {
+    val key: String
+        get() = "$pkg/$cls"
+}
+
+/**
+ * Pure helpers extracted from MainActivity (stabilization stage 2).
+ * No Android UI or Activity state, so they are covered by unit tests.
+ */
+object Helpers {
+
+    /** Levenshtein distance, used to fix typos in voice/text commands. */
+    fun editDistance(a: String, b: String): Int {
+        val dp = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = dp[0]
+            dp[0] = i
+            for (j in 1..b.length) {
+                val tmp = dp[j]
+                dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
+                prev = tmp
+            }
+        }
+        return dp[b.length]
+    }
+
+    /** Human-readable duration, e.g. "1 godz. 5 min 3 s". Empty for 0. */
+    fun durationText(secs: Int): String {
+        val h = secs / 3600
+        val m = (secs % 3600) / 60
+        val sec = secs % 60
+        val parts = ArrayList<String>()
+        if (h > 0) parts.add("$h godz.")
+        if (m > 0) parts.add("$m min")
+        if (sec > 0) parts.add("$sec s")
+        return parts.joinToString(" ")
+    }
+
+    /** Parses "7", "7:30", "7.30" or "7 30" into (hour, minute); null when invalid. */
+    fun parseTime(s: String): Pair<Int, Int>? {
+        val m = Regex("(\\d{1,2})(?:[:. ](\\d{2}))?").find(s) ?: return null
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toIntOrNull() ?: 0
+        if (h > 23 || min > 59) return null
+        return Pair(h, min)
+    }
+
+    /** Drawer category for an app, from its Android category and package name. */
+    fun categorize(pkg: String, appCat: Int): String {
+        val p = pkg.lowercase(Locale.ROOT)
+        fun any(vararg k: String) = k.any { p.contains(it) }
+        return when {
+            appCat == ApplicationInfo.CATEGORY_GAME || any("game", "games", "supercell", "king.", "roblox", "mojang") -> "GRY"
+            appCat == ApplicationInfo.CATEGORY_SOCIAL ||
+                any("whatsapp", "facebook", "instagram", "orca", "musically", "tiktok", "snapchat", "telegram", "discord",
+                    "twitter", "reddit", "linkedin", "securesms", "messaging", "messenger", "viber", "threads") -> "SPOŁECZNOŚCI"
+            appCat == ApplicationInfo.CATEGORY_AUDIO || appCat == ApplicationInfo.CATEGORY_VIDEO ||
+                appCat == ApplicationInfo.CATEGORY_IMAGE ||
+                any("spotify", "youtube", "netflix", "camera", "gallery", "photos", "music", "tidal", "deezer", "twitch",
+                    "video", "player", "disney", "hbo", "primevideo", "soundcloud", "podcast") -> "MULTIMEDIA"
+            appCat == ApplicationInfo.CATEGORY_MAPS ||
+                any("maps", "uber", "bolt", "booking", "jakdojade", "waze", "airbnb", "ryanair", "pkp", "flightradar") -> "PODRÓŻE"
+            appCat == ApplicationInfo.CATEGORY_PRODUCTIVITY ||
+                any("office", "docs", "drive", "gmail", "outlook", "calendar", "notes", "keep", "teams", "slack", "zoom",
+                    "notion", "dropbox", "email", "bank", "pko", "mbank", "revolut", "ing.", "santander", "pekao", "millennium") -> "PRACA"
+            appCat == ApplicationInfo.CATEGORY_NEWS ||
+                any("chrome", "browser", "firefox", "opera", "sbrowser", "duckduckgo", "brave", "edge", "news", "onet", "wp.pl", "interia") -> "INTERNET"
+            else -> "INNE"
+        }
+    }
+}

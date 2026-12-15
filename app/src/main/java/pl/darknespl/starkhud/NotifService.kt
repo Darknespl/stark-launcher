@@ -116,9 +116,14 @@ class NotifService : NotificationListenerService() {
     }
 
     private fun iconFor(sbn: StatusBarNotification): Bitmap? {
-        val rid = try {
-            sbn.notification.smallIcon?.resId ?: 0
-        } catch (_: Exception) {
+        // Icon.getResId() exists from API 28; minSdk is 26.
+        val rid = if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                sbn.notification.smallIcon?.resId ?: 0
+            } catch (_: Exception) {
+                sbn.id
+            }
+        } else {
             sbn.id
         }
         val k = sbn.packageName + ":" + rid

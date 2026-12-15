@@ -36,9 +36,10 @@ android {
     }
 
     lint {
-        // Stage 1 of stabilization: publish the lint report in CI, but do not
-        // block builds until the existing findings are triaged into a baseline.
-        abortOnError = false
+        // Stage 2: existing findings are frozen in lint-baseline.xml;
+        // new lint errors fail the build.
+        abortOnError = true
+        baseline = file("lint-baseline.xml")
         warningsAsErrors = false
         htmlReport = true
         xmlReport = true
