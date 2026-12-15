@@ -1,0 +1,3077 @@
+package pl.darknespl.starkhud
+
+import android.Manifest
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.AlertDialog
+import android.app.SearchManager
+import android.app.role.RoleManager
+import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.StatFs
+import android.provider.AlarmClock
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.speech.RecognizerIntent
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.widget.FrameLayout
+import android.graphics.PorterDuff
+import android.graphics.drawable.GradientDrawable
+import android.widget.ImageView
+import android.util.Log
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.text.Collator
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class AppEntry(val label: String, val pkg: String, val cls: String, val cat: String = "INNE") {
+    val key: String
+        get() = "$pkg/$cls"
+}
+
+class MainActivity : Activity(), HudView.Listener {
+
+    companion object {
+        const val REQ_HOME = 7
+        const val REQ_VOICE = 11
+        const val REQ_STEPS = 12
+        const val REQ_PERMS = 13
+        const val REQ_CONTACTS = 14
+        const val REQ_IMPORT = 15
+        const val REQ_ONBOARD = 16
+        const val REQ_CALENDAR = 17
+        const val REQ_MIC = 18
+        const val REQ_LOCATION = 19
+        const val REQ_BT = 20
+        val OPEN_WORDS = setOf("open", "otwórz", "otworz", "uruchom", "odpal", "włącz", "wlacz", "run", "pokaż", "pokaz", "start")
+        val DEFAULT_FAVS = listOf(
+            "com.samsung.android.dialer", "com.google.android.dialer",
+            "com.samsung.android.messaging", "com.google.android.apps.messaging",
+            "com.sec.android.app.camera", "com.whatsapp", "com.android.chrome",
+            "com.spotify.music", "com.google.android.youtube", "com.instagram.android",
+            "com.facebook.orca", "com.zhiliaoapp.musically"
+        )
+    }
+
+    lateinit var prefs: Prefs
+    var apps: List<AppEntry> = emptyList()
+    var icons: Map<String, Bitmap> = emptyMap()
+    var torchOn = false
+
+    private lateinit var hud: HudView
+    private lateinit var input: EditText
+    private lateinit var output: TextView
+    private lateinit var drawer: Drawer
+    private lateinit var shade: Shade
+    private lateinit var suggestScroll: HorizontalScrollView
+    private lateinit var suggestRow: LinearLayout
+    private lateinit var musicState: TextView
+    private var updateDialogShown = false
+    private val handler = Handler(Looper.getMainLooper())
+    lateinit var voice: Voice
+    private lateinit var conversation: Conversation
+    private var pendingConversation = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val history = ArrayList<Turn>()
+    private var aiBusy = false
+    private lateinit var options: Options
+    private var pendingCommand: String? = null
+    private var tomorrow: Weather.Day? = null
+    private var events: List<Cal.Ev> = emptyList()
+    private var fullWarned = false
+    private var lastCharging: Boolean? = null
+    private var screenWasOff = true
+    private var lastWeather = 0L
+    private var favApps: List<AppEntry> = emptyList()
+    private var sensorManager: SensorManager? = null
+    private val pl = Locale("pl", "PL")
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level >= 0 && scale > 0) hud.battery = level * 100 / scale
+            val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val nowCharging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+            hud.charging = nowCharging
+            batteryReactions(nowCharging)
+            val lvl = hud.battery
+            if (lastBatteryLvl > 0 && !nowCharging) {
+                for (r in rules) {
+                    val th = r.value.toIntOrNull() ?: continue
+                    if (r.enabled && r.trigger == Auto.BATTERY && lastBatteryLvl > th && lvl <= th) runRule(r)
+                }
+            }
+            lastBatteryLvl = lvl
+            updateWake()
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            screenWasOff = true
+        }
+    }
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            loadApps()
+        }
+    }
+
+    private val stepListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val total = event.values[0]
+            val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+            if (prefs.stepDay != day || total < prefs.stepBase) {
+                prefs.stepDay = day
+                prefs.stepBase = total
+            }
+            hud.steps = String.format(pl, "%,d", (total - prefs.stepBase).toInt())
+            hud.stepsSub = "dziś"
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    // ---------- v10 state ----------
+    private var rules: MutableList<Rule> = ArrayList()
+    private lateinit var wake: WakeWord
+    private var resumed = false
+    private var startupAt = 0L
+    private var lastBatteryLvl = -1
+    private var headsetOn = false
+    private var wifiOn = false
+
+    private val autoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_TIME_TICK -> onMinuteTick()
+                Intent.ACTION_POWER_CONNECTED -> fireTrigger(Auto.CHARGER_ON)
+                Intent.ACTION_POWER_DISCONNECTED -> fireTrigger(Auto.CHARGER_OFF)
+            }
+        }
+    }
+
+    private val btReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val dev: android.bluetooth.BluetoothDevice? = try {
+                if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java)
+                else legacyDevice(i)
+            } catch (_: Exception) {
+                null
+            }
+            val name = try {
+                dev?.name ?: ""
+            } catch (_: SecurityException) {
+                ""
+            }
+            if (System.currentTimeMillis() - startupAt < 3000) return
+            when (i.action) {
+                android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED -> fireTrigger(Auto.BT_ON, name)
+                android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED -> fireTrigger(Auto.BT_OFF, name)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyDevice(i: Intent): android.bluetooth.BluetoothDevice? =
+        i.getParcelableExtra<android.bluetooth.BluetoothDevice>(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)
+
+    private val headsetTypes = setOf(
+        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+        android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+    )
+
+    private val audioCallback = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>?) {
+            val any = addedDevices?.any { it.isSink && it.type in headsetTypes } == true
+            if (any && !headsetOn) {
+                headsetOn = true
+                if (System.currentTimeMillis() - startupAt > 3000) fireTrigger(Auto.HEADSET_ON)
+            }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>?) {
+            val any = removedDevices?.any { it.isSink && it.type in headsetTypes } == true
+            if (any && headsetOn) {
+                headsetOn = false
+                fireTrigger(Auto.HEADSET_OFF)
+            }
+        }
+    }
+
+    private val netCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            handler.post {
+                if (!wifiOn) {
+                    wifiOn = true
+                    if (System.currentTimeMillis() - startupAt > 3000) fireTrigger(Auto.WIFI_ON)
+                }
+            }
+        }
+
+        override fun onLost(network: android.net.Network) {
+            handler.post {
+                if (wifiOn) {
+                    wifiOn = false
+                    fireTrigger(Auto.WIFI_OFF)
+                }
+            }
+        }
+    }
+
+    private var gravBaseX = Float.NaN
+    private var gravBaseY = Float.NaN
+    private val tiltListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val gx = event.values[0]
+            val gy = event.values[1]
+            if (gravBaseX.isNaN()) {
+                gravBaseX = gx
+                gravBaseY = gy
+            }
+            gravBaseX += (gx - gravBaseX) * 0.005f
+            gravBaseY += (gy - gravBaseY) * 0.005f
+            hud.tiltTargetX = ((gravBaseX - gx) / 3.5f).coerceIn(-1f, 1f)
+            hud.tiltTargetY = ((gy - gravBaseY) / 3.5f).coerceIn(-1f, 1f)
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    private val statsTick = object : Runnable {
+        override fun run() {
+            updateStats()
+            handler.postDelayed(this, 5000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        installCrashHandler()
+        Fonts.init(this)
+        prefs = Prefs(this)
+        Holo.apply(prefs.theme)
+        setContentView(R.layout.activity_main)
+        window.statusBarColor = Holo.BG
+        hud = findViewById(R.id.hud)
+        input = findViewById(R.id.input)
+        output = findViewById(R.id.output)
+        drawer = Drawer(this, findViewById(R.id.drawerHost))
+        shade = Shade(this, findViewById(R.id.shadeHost))
+        options = Options(this, findViewById(R.id.optionsHost))
+        voice = Voice(this, prefs)
+        conversation = Conversation(this)
+        voice.onSpeakDone = { onSpeechFinished() }
+        NotifService.listen(notifListener)
+        hud.listener = this
+        hud.markLabel = Workshop.mark(this)
+        hud.setOnApplyWindowInsetsListener { _, insets ->
+            @Suppress("DEPRECATION")
+            hud.topInset = insets.systemWindowInsetTop.toFloat()
+            insets
+        }
+        output.typeface = Fonts.label
+        input.typeface = Fonts.mono
+        findViewById<TextView>(R.id.prompt).typeface = Fonts.display
+        findViewById<View>(R.id.drawerHost).setBackgroundColor(Holo.PANEL)
+        findViewById<View>(R.id.shadeHost).setBackgroundColor(0x00000000)
+        output.setOnClickListener { hideToast() }
+
+        input.setOnEditorActionListener { _, actionId, event ->
+            val isEnter = event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE || isEnter) {
+                val typed = input.text.toString()
+                recordHistory(typed)
+                runCommand(typed, false)
+                true
+            } else {
+                false
+            }
+        }
+        findViewById<View>(R.id.mic).setOnClickListener { startConversation() }
+        input.setOnFocusChangeListener { _, has ->
+            if (has && input.text.isNullOrBlank()) {
+                handler.postDelayed({ if (input.hasFocus() && input.text.isNullOrBlank()) showQuickCommands() }, 50)
+            } else if (!has && input.text.isNullOrBlank()) {
+                suggestScroll.visibility = View.GONE
+            }
+        }
+        suggestScroll = findViewById(R.id.suggestScroll)
+        suggestRow = findViewById(R.id.suggestRow)
+        musicState = findViewById(R.id.musicState)
+        applyThemeToViews()
+        findViewById<View>(R.id.musicPrev).setOnClickListener { media(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+        findViewById<View>(R.id.musicPlay).setOnClickListener { media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
+        findViewById<View>(R.id.musicNext).setOnClickListener { media(KeyEvent.KEYCODE_MEDIA_NEXT) }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateSuggestions(s?.toString() ?: "")
+            }
+        })
+
+
+        reg(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        startupAt = System.currentTimeMillis()
+        rules = Auto.load(prefs.rules)
+        wake = WakeWord(this)
+        reg(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        reg(autoReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
+        reg(btReceiver, IntentFilter().apply {
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        })
+        try {
+            (getSystemService(Context.AUDIO_SERVICE) as AudioManager).registerAudioDeviceCallback(audioCallback, handler)
+        } catch (_: Exception) {
+        }
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.registerNetworkCallback(
+                android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),
+                netCallback
+            )
+        } catch (_: Exception) {
+        }
+        ensureChannel()
+        reg(packageReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        })
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        loadApps()
+        loadHistory()
+        if (savedInstanceState == null) {
+            if (!prefs.onboarded) {
+                handler.postDelayed({ startOnboarding() }, 2600)
+            } else {
+                askForHomeRole()
+            }
+            handler.postDelayed({ checkCrashReport() }, 3000)
+            handler.postDelayed({ checkWhatsNew() }, 3400)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateNotifBar()
+        resumed = true
+        applyStatusBar(prefs.hideStatusBar)
+        handler.post(statsTick)
+        if (screenWasOff) {
+            hud.boot()
+            voice.bootSound()
+            screenWasOff = false
+            maybeBriefing()
+        }
+        loadEvents()
+        updateNetwork()
+        registerSteps()
+        registerTilt()
+        updateNoteLine()
+        refreshWeather(false)
+        checkUpdates(false)
+        updateWake()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumed = false
+        wake.stop()
+        if (::conversation.isInitialized) conversation.stop()
+        handler.removeCallbacks(statsTick)
+        sensorManager?.unregisterListener(stepListener)
+        sensorManager?.unregisterListener(tiltListener)
+        gravBaseX = Float.NaN
+    }
+
+    override fun onDestroy() {
+        NotifService.unlisten(notifListener)
+        shade.dispose()
+        scope.cancel()
+        wake.stop()
+        for (r in listOf(screenReceiver, packageReceiver, batteryReceiver, autoReceiver, btReceiver)) {
+            try {
+                unregisterReceiver(r)
+            } catch (_: Exception) {
+            }
+        }
+        try {
+            (getSystemService(Context.AUDIO_SERVICE) as AudioManager).unregisterAudioDeviceCallback(audioCallback)
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(netCallback)
+        } catch (_: Exception) {
+        }
+        voice.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (drawer.isShown) drawer.hide()
+        if (shade.isShown) shade.hide()
+        if (options.isShown) options.hide()
+        hideKeyboard(input)
+        input.setText("")
+        val ask = intent?.getStringExtra("jarvis_ask")
+        if (!ask.isNullOrBlank()) {
+            intent?.removeExtra("jarvis_ask")
+            handler.postDelayed({ askAI(ask, true) }, 500)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            options.isShown -> options.hide()
+            shade.isShown -> shade.hide()
+            drawer.isShown -> drawer.hide()
+            else -> hideKeyboard(input)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {
+            val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
+            recordHistory(text)
+            runCommand(text, true)
+        }
+        if (requestCode == REQ_IMPORT && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val json = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: return
+                prefs.importJson(json)
+                say("Kopia wczytana. Restartuję systemy, sir.", true)
+                handler.postDelayed({ recreate() }, 1200)
+            } catch (_: Exception) {
+                say("To nie jest poprawna kopia ustawień, sir.")
+            }
+        }
+        if (requestCode == REQ_HOME && !prefs.onboarded) onboard(2)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_STEPS || requestCode == REQ_PERMS || requestCode == REQ_ONBOARD) {
+            registerSteps()
+            loadEvents()
+            updateWake()
+        }
+        if (requestCode == REQ_CALENDAR) loadEvents()
+        if (requestCode == REQ_CONTACTS) {
+            val cmd = pendingCommand
+            pendingCommand = null
+            if (cmd != null && hasPerm(Manifest.permission.READ_CONTACTS)) runCommand(cmd, false)
+        }
+        if (requestCode == REQ_ONBOARD) onboard(3)
+        if (requestCode == REQ_LOCATION) {
+            val cmd = pendingCommand
+            pendingCommand = null
+            if (cmd != null && (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION))) {
+                runCommand(cmd, false)
+            } else if (cmd != null) {
+                say("Bez dostępu do lokalizacji nie zapamiętam miejsca, sir.")
+            }
+        }
+        if (requestCode == REQ_MIC && pendingConversation) {
+            pendingConversation = false
+            if (hasPerm(Manifest.permission.RECORD_AUDIO)) startConversation() else startVoice()
+        }
+    }
+
+    private fun reg(r: BroadcastReceiver, f: IntentFilter) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(r, f)
+        }
+    }
+
+    // ---------- HUD callbacks ----------
+
+    override fun onFavorite(index: Int) {
+        favApps.getOrNull(index)?.let { launch(it) }
+    }
+
+    override fun onBox(index: Int) {
+        when (index) {
+            0 -> {
+                refreshWeather(true)
+                say(weatherLine())
+            }
+            1 -> {
+                if (Build.VERSION.SDK_INT >= 29 &&
+                    checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_STEPS)
+                } else {
+                    say("Dziś zrobiłeś ${hud.steps} kroków, sir.")
+                }
+            }
+            2 -> openWifi()
+        }
+    }
+
+    override fun onReactorTap() {
+        if (voice.speaking || conversation.listening) {
+            voice.stop()
+            startConversation()
+            return
+        }
+        say("Moc reaktora ${hud.battery}%. Wszystkie systemy sprawne, sir.")
+    }
+
+    override fun onVoice() {
+        startConversation()
+    }
+
+    // ---------- conversation ----------
+
+    fun startConversation() {
+        if (!conversation.available()) {
+            startVoice()
+            return
+        }
+        if (!hasPerm(Manifest.permission.RECORD_AUDIO)) {
+            pendingConversation = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            return
+        }
+        wake.stop()
+        voice.stop()
+        hideKeyboard(input)
+        voice.ping()
+        conversation.start()
+    }
+
+    fun onConvState(state: Int) {
+        hud.voiceState = state
+        if (state == 0) hud.voiceLevel = 0f
+    }
+
+    fun onVoiceLevel(level: Float) {
+        hud.voiceLevel = level
+    }
+
+    fun onPartialSpeech(text: String) {
+        say("›  $text")
+    }
+
+    fun onConversationInput(text: String) {
+        val low = text.lowercase(Locale.ROOT).trim('.', '!', ' ')
+        recordHistory(text)
+        if (low in setOf("dziękuję", "dzięki", "to wszystko", "koniec", "nic", "nieważne", "stop") || low.startsWith("dziękuję")) {
+            conversation.stop()
+            say("Do usług, sir.", true)
+            return
+        }
+        runCommand(text, true)
+        handler.postDelayed({
+            if (conversation.active && !voice.speaking && !aiBusy && !conversation.listening) conversation.continueAfterSpeech()
+        }, 1800)
+    }
+
+    fun onConversationEnd(silent: Boolean) {
+        hud.voiceState = 0
+        if (silent) say("Do usług, sir.")
+        updateWake()
+    }
+
+    private fun onSpeechFinished() {
+        if (conversation.active && prefs.conversation) {
+            hud.voiceState = 1
+            conversation.continueAfterSpeech()
+        } else {
+            if (conversation.active) conversation.stop()
+            hud.voiceState = 0
+            updateWake()
+        }
+    }
+
+    override fun onDoubleTap() {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        if (dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))) {
+            dpm.lockNow()
+        } else {
+            say("Do blokady podwójnym stuknięciem potrzebna jest zgoda. Wpisz: blokada")
+        }
+    }
+
+    override fun onSwipeUp() {
+        drawer.show()
+    }
+
+    private val notifListener: () -> Unit = { updateNotifBar() }
+
+    private fun updateNotifBar() {
+        val items = NotifService.items
+        hud.barCount = items.size
+        hud.barIcons = items.distinctBy { it.pkg }.mapNotNull { it.icon }.take(7)
+        hud.invalidate()
+    }
+
+    override fun onStatusBar() {
+        if (!NotifService.enabled(this) && !prefs.notifAsked) {
+            prefs.notifAsked = true
+            notifSetup()
+            return
+        }
+        shade.show()
+    }
+
+    fun notifSetup() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Pasek Starka z powiadomieniami")
+            .setMessage(
+                "Żeby górny pasek nakładki pokazywał powiadomienia, J.A.R.V.I.S. potrzebuje dostępu do powiadomień.\n\n" +
+                    "1. Jeśli opcja będzie wyszarzona: Informacje o aplikacji → menu ⋮ → „Zezwól na ustawienia z ograniczeniami”.\n\n" +
+                    "2. Dostęp do powiadomień → Stark HUD → włącz.\n\n" +
+                    "Powiadomienia zostają w telefonie – nigdzie ich nie wysyłam."
+            )
+            .setPositiveButton("Dostęp do powiadomień") { _, _ -> safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            .setNeutralButton("Informacje o aplikacji") { _, _ ->
+                safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Później", null)
+            .show()
+    }
+
+    private fun readNotifications(voice: Boolean) {
+        if (!NotifService.enabled(this)) {
+            notifSetup()
+            return
+        }
+        val items = NotifService.items
+        if (items.isEmpty()) {
+            say("Brak nowych powiadomień, sir.", voice)
+            return
+        }
+        val top = items.take(5).joinToString(". ") { it.app + ": " + listOf(it.title, it.text.take(80)).filter { s -> s.isNotEmpty() }.joinToString(", ") }
+        say("Masz ${items.size} powiadomień. $top.", voice)
+    }
+
+    override fun onSwipeDown() {
+        shade.show()
+    }
+
+    // ---------- apps ----------
+
+    private fun loadApps() {
+        Thread {
+            val pm = packageManager
+            val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val col = Collator.getInstance(pl)
+            @Suppress("DEPRECATION")
+            val found = pm.queryIntentActivities(query, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .map { ri ->
+                    Pair(
+                        AppEntry(
+                            ri.loadLabel(pm).toString(), ri.activityInfo.packageName, ri.activityInfo.name,
+                            categorize(ri.activityInfo.packageName, ri.activityInfo.applicationInfo?.category ?: -1)
+                        ),
+                        ri.loadIcon(pm)
+                    )
+                }
+                .sortedWith(Comparator { x, y -> col.compare(x.first.label, y.first.label) })
+            val list = found.map { it.first }
+            val iconSize = dp(48)
+            val iconMap = HashMap<String, Bitmap>()
+            for ((app, icon) in found) {
+                iconMap[app.key] = try {
+                    Icons.render(icon, app.label, iconSize)
+                } catch (_: Exception) {
+                    Icons.render(null, app.label, iconSize)
+                }
+            }
+            runOnUiThread {
+                apps = list
+                icons = iconMap
+                if (!prefs.hasFavorites()) prefs.favorites = defaultFavorites()
+                refreshFavorites()
+                if (drawer.isShown) drawer.rebuild()
+            }
+        }.start()
+    }
+
+    private fun defaultFavorites(): List<String> {
+        val out = ArrayList<String>()
+        for (p in DEFAULT_FAVS) {
+            if (out.size >= 6) break
+            val app = apps.firstOrNull { it.pkg == p } ?: continue
+            if (app.key !in out) out.add(app.key)
+        }
+        if (out.size < 4) {
+            for (app in apps) {
+                if (out.size >= 6) break
+                if (app.key !in out) out.add(app.key)
+            }
+        }
+        return out
+    }
+
+    private fun refreshFavorites() {
+        favApps = prefs.favorites.mapNotNull { k -> apps.firstOrNull { it.key == k } }
+        hud.setFavorites(favApps.map { icons[it.key] ?: Icons.render(null, it.label, dp(48)) })
+    }
+
+    fun launch(app: AppEntry) {
+        val i = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(app.pkg, app.cls)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        if (safeStart(i)) {
+            hud.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            prefs.bump(app.key)
+            hideKeyboard(input)
+            if (drawer.isShown) drawer.hide()
+        }
+    }
+
+    fun openApp(pkg: String) {
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
+        safeStart(i)
+    }
+
+    fun appLabel(pkg: String): String {
+        apps.firstOrNull { it.pkg == pkg }?.let { return it.label }
+        return try {
+            @Suppress("DEPRECATION")
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Exception) {
+            pkg
+        }
+    }
+
+    fun showAppMenu(app: AppEntry) {
+        val isFav = prefs.favorites.contains(app.key)
+        val opts = arrayOf(
+            if (isFav) "Usuń z orbity" else "Dodaj do orbity",
+            "Ukryj aplikację",
+            "Informacje o aplikacji",
+            "Odinstaluj"
+        )
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(app.label)
+            .setItems(opts) { _, which ->
+                when (which) {
+                    0 -> toggleFavorite(app)
+                    1 -> {
+                        prefs.hidden = prefs.hidden + app.key
+                        drawer.rebuild()
+                        say("Ukryłem ${app.label}. Przywrócisz ją komendą: ukryte")
+                    }
+                    2 -> safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg)))
+                    3 -> safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg)))
+                }
+            }
+            .show()
+    }
+
+    private fun toggleFavorite(app: AppEntry) {
+        val list = prefs.favorites.toMutableList()
+        if (list.contains(app.key)) {
+            list.remove(app.key)
+            say("Usunąłem ${app.label} z orbity.")
+        } else {
+            if (list.size >= 8) {
+                say("Orbita jest pełna (maks. 8). Najpierw usuń jakąś aplikację.")
+                return
+            }
+            list.add(app.key)
+            say("Dodałem ${app.label} do orbity.")
+        }
+        prefs.favorites = list
+        refreshFavorites()
+    }
+
+    fun showHiddenDialog() {
+        val keys = prefs.hidden.toList()
+        if (keys.isEmpty()) {
+            say("Nie masz ukrytych aplikacji, sir.")
+            return
+        }
+        val labels = keys.map { k -> apps.firstOrNull { it.key == k }?.label ?: k }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Ukryte – stuknij, aby przywrócić")
+            .setItems(labels) { _, which ->
+                prefs.hidden = prefs.hidden - keys[which]
+                drawer.rebuild()
+                say("Przywróciłem ${labels[which]}.")
+            }
+            .show()
+    }
+
+    private fun findApp(q: String): AppEntry? {
+        val s = q.lowercase(Locale.ROOT).trim()
+        if (s.isEmpty()) return null
+        return apps.firstOrNull { it.label.lowercase(Locale.ROOT) == s }
+            ?: apps.firstOrNull { it.label.lowercase(Locale.ROOT).startsWith(s) }
+            ?: apps.firstOrNull { it.label.lowercase(Locale.ROOT).contains(s) }
+            ?: apps.firstOrNull { s.contains(it.label.lowercase(Locale.ROOT)) && it.label.length >= 3 }
+    }
+
+    private fun openByName(q: String, voice: Boolean) {
+        val name = q.removePrefix("aplikację ").removePrefix("aplikacje ").removePrefix("aplikacja ")
+        val app = findApp(name)
+        if (app != null) {
+            say("Uruchamiam ${app.label}, sir.", voice)
+            launch(app)
+        } else {
+            if (prefs.aiMode != "off" && q.trim().contains(' ')) {
+                askAI(q, voice)
+            } else {
+                say("Nie znalazłem \"$name\", sir. Wpisz help albo zapytaj mnie pełnym zdaniem.", voice)
+            }
+        }
+    }
+
+    // ---------- commands ----------
+
+    private fun runCommand(raw: String, voice: Boolean) {
+        val cmd = raw.trim()
+        input.setText("")
+        if (cmd.isEmpty()) return
+        val low = cmd.lowercase(Locale.ROOT)
+        val first = low.substringBefore(' ')
+        val rest = cmd.substringAfter(' ', "").trim()
+        if (Calc.looksLikeMath(cmd)) {
+            val r = Calc.eval(cmd)
+            say(if (r == null) "Nie umiem tego policzyć, sir." else "$cmd = ${Calc.format(r)}", voice)
+            return
+        }
+        val parsedRule = Auto.parse(cmd)
+        if (parsedRule != null) {
+            addRule(parsedRule, voice)
+            return
+        }
+        if (looksLikeRule(low) && aiAvailable()) {
+            aiRule(cmd, voice)
+            return
+        }
+        when {
+            low == "automatyzacje" || low == "reguły" || low == "reguly" -> {
+                showAutomations()
+                return
+            }
+            (first == "ogłoś" || first == "oglos") && rest.isNotEmpty() -> {
+                say(rest, true)
+                return
+            }
+            low == "nasłuch" || low == "nasluch" || low.startsWith("słowo wybudzające") || low.startsWith("slowo wybudzajace") -> {
+                toggleWake()
+                return
+            }
+            low == "raport" || low == "raport dnia" -> {
+                eveningReport(true)
+                return
+            }
+            low.startsWith("pasek") || low.startsWith("pasek stanu") -> {
+                prefs.hideStatusBar = when {
+                    low.endsWith("on") || low.endsWith("pokaż") || low.endsWith("pokaz") -> false
+                    low.endsWith("off") || low.endsWith("ukryj") -> true
+                    else -> !prefs.hideStatusBar
+                }
+                applyStatusBar(prefs.hideStatusBar)
+                say(if (prefs.hideStatusBar) "Pasek stanu ukryty. Przesuń od góry, żeby go na chwilę zobaczyć." else "Pasek stanu widoczny.")
+                return
+            }
+            low == "co nowego" || low == "changelog" || low == "warsztat" -> {
+                Workshop.showChanges(this)
+                return
+            }
+            low == "diagnostyka" || low.startsWith("stan zbroi") || low.startsWith("raport zbroi") || low == "status" -> {
+                showDiagnostics()
+                return
+            }
+            low in setOf("wiadomości", "wiadomosci", "sms", "smsy", "esemesy", "łączność", "lacznosc", "transmisje", "terminal łączności", "komunikator", "skrzynka", "moje wiadomości") ||
+                low.startsWith("pokaż wiadomości") || low.startsWith("pokaz wiadomosci") || low.startsWith("otwórz wiadomości") -> {
+                openComms(null)
+                return
+            }
+            low.startsWith("pasek starka") -> {
+                if (AgentService.instance == null) {
+                    say("Pasek Starka w całym telefonie działa przez usługę agenta, sir. Włącz ją w ułatwieniach dostępu.", voice)
+                    agentSetup()
+                } else {
+                    prefs.globalBar = !(low.contains("wyłącz") || low.contains("wylacz") || low.endsWith(" off"))
+                    AgentService.instance?.starkBar?.evaluate()
+                    say(if (prefs.globalBar) "Pasek Starka aktywny w całym systemie, sir." else "Przywracam systemowy pasek, sir.", voice)
+                }
+                return
+            }
+            low == "powiadomienia" || low == "pokaż powiadomienia" || low == "pokaz powiadomienia" -> {
+                shade.show()
+                return
+            }
+            low.startsWith("przeczytaj powiadomienia") || low.startsWith("co mam w powiadomieniach") || low == "jakie mam powiadomienia" -> {
+                readNotifications(voice)
+                return
+            }
+            low == "warsztat" || low.startsWith("hologram") || low.startsWith("warsztat holo") || low.startsWith("pokaż hologram") || low.startsWith("pokaz hologram") -> {
+                openHoloLab()
+                if (voice) say("Projektory aktywne, sir.", true)
+                return
+            }
+            (first == "agent" || low.startsWith("zrób w telefonie") || low.startsWith("zrob w telefonie")) -> {
+                val goal = when {
+                    first == "agent" -> rest
+                    else -> cmd.substringAfter("telefonie").trim()
+                }
+                startAgent(goal, voice)
+                return
+            }
+            low.startsWith("zaparkowałem") || low.startsWith("zaparkowalem") || low.startsWith("zapamiętaj gdzie zaparkowa") ||
+                low.startsWith("zapamietaj gdzie zaparkowa") || low.startsWith("zapamiętaj miejsce parkowania") || low == "parking" -> {
+                saveParking(cmd, voice)
+                return
+            }
+            low.startsWith("gdzie zaparkowa") || low.startsWith("gdzie jest auto") || low.startsWith("gdzie jest samochód") ||
+                low.startsWith("gdzie jest samochod") || low.startsWith("gdzie moje auto") || low.startsWith("prowadź do auta") ||
+                low.startsWith("prowadz do auta") || low == "gdzie auto" -> {
+                findParking(voice)
+                return
+            }
+            low.startsWith("co mówiłem") || low.startsWith("co mowilem") || low.startsWith("co mówiłam") || low.startsWith("co mowilam") ||
+                low.startsWith("kiedy ostatnio") || low.startsWith("szukaj w pamięci") || low.startsWith("szukaj w pamieci") ||
+                low.startsWith("przypomnij mi co") || low.startsWith("czy mówiłem") || low.startsWith("czy mowilem") -> {
+                searchMemory(cmd, voice)
+                return
+            }
+            low == "dziennik" || low == "pamięć długoterminowa" || low == "pamiec dlugoterminowa" -> {
+                showJournal()
+                return
+            }
+            low == "hełm" || low == "helm" || low == "ar" || low.startsWith("tryb hełmu") || low.startsWith("tryb helmu") || low.startsWith("załóż hełm") || low.startsWith("widok hełmu") -> {
+                openHelmet()
+                if (voice) say("Hełm aktywny, sir.", true)
+                return
+            }
+            low == "tłumacz" || low == "tlumacz" || low.startsWith("tryb dyplomaty") || low.startsWith("tłumacz rozmow") -> {
+                openTranslator()
+                return
+            }
+        }
+        if (tryReminder(low, cmd, voice) || tryEvent(low, cmd, voice)) return
+        if (tryMusic(low, voice) || tryAlarm(low, voice) || tryTimer(low, voice)) return
+        val fixed = fixTypo(low)
+        if (fixed != null && fixed != low) {
+            runCommand(fixed, voice)
+            return
+        }
+        val callTarget = Regex("^(zadzwoń|zadzwon|dzwoń|dzwon|połącz|polacz)( się)? (do|z) (.+)$").find(low)?.groupValues?.get(4)
+        val smsTarget = Regex("^(napisz|sms|wyślij sms|wiadomość)( do)? (.+)$").find(low)?.groupValues?.get(3)
+        when {
+            low == "opcje" || low == "konfiguracja" || low.startsWith("ustawienia jarvis") -> options.show()
+            first == "motyw" -> if (rest.isEmpty()) nextTheme() else setThemeByName(rest)
+            low == "zmień głos" || low == "zmien glos" || low == "głos następny" || low == "nowy głos" -> say(this.voice.nextVoice(), true)
+            low == "tapeta" || low.contains("ekran blokady") -> setLockWallpaper()
+            low == "kopia" || low == "eksport" || low == "backup" -> exportBackup()
+            low == "import" || low == "wczytaj kopię" -> importBackup()
+            low == "przewodnik" -> startOnboarding()
+            callTarget != null -> callContact(cmd.substring(cmd.length - callTarget.length), false, voice = voice)
+            smsTarget != null && (low.startsWith("napisz do") || low.startsWith("sms") || low.startsWith("wyślij sms") || low.startsWith("wiadomość")) ->
+                callContact(cmd.substring(cmd.length - smsTarget.length), true, voice = voice)
+            low.contains("kalendarz") || low.contains("co mam dziś") || low.contains("co mam dzis") || low.startsWith("plan") ->
+                sayEvents(voice)
+            low.contains("jutr") && (low.contains("pogod") || low.contains("będzie") || low.contains("bedzie")) -> sayTomorrow(voice)
+            low == "aktualizuj" || low == "aktualizacja" || low == "update" -> checkUpdates(true)
+            low.startsWith("tryb nocny") || low == "noc" -> setNight(low, voice)
+            low == "help" || low == "pomoc" -> say(
+                "open <aplikacja>, apps, panel, szukaj <fraza>, 25*4, budzik 7:30, minutnik 10 min, pauza, następna, " +
+                    "zadaj pytanie pełnym zdaniem (AI), zapamiętaj <fakt>, co pamiętasz, nowa rozmowa, pobierz ai, " +
+                    "przypomnij mi o 18 <co>, przypomnij za 20 min <co>, dodaj na jutro o 15 <co>, " +
+                    "zanotuj <treść>, notatki, skaner, protokół dobranoc / dzień dobry / impreza / skupienie, " +
+                    "automatyzacje, codziennie o 23:00 <komenda>, kiedy podłączę słuchawki <komenda>, nasłuch, raport, " +
+                    "diagnostyka (stan zbroi), tłumacz (tryb dyplomaty), hełm (widok AR z kamery i „co to?”), warsztat (hologramy 3D sterowane dłonią), wiadomości (terminal łączności SMS), powiadomienia, przeczytaj powiadomienia, pasek starka włącz/wyłącz, agent <zadanie w innej aplikacji>, zaparkowałem / gdzie zaparkowałem, co mówiłem o <temat>, dziennik, co nowego, " +
+                    "zadzwoń do <imię>, napisz do <imię>, kalendarz, pogoda jutro, opcje, motyw, zmień głos, tapeta, " +
+                    "latarka, pogoda, miasto <nazwa>, bateria, czas, kroki, tryb nocny on/off/auto, aktualizuj, " +
+                    "wifi, bluetooth, ustawienia, zablokuj, blokada, powiadomienia, ukryte, głos, home, clear. " +
+                    "Przytrzymaj ekran albo [MIC], żeby mówić.", voice
+            )
+            low == "clear" -> hideToast()
+            low == "apps" || low == "aplikacje" || low == "menu" -> drawer.show()
+            low == "panel" -> shade.show()
+            low.contains("powiadomien") -> openSystemShade()
+            low.contains("latark") || low == "torch" || low == "flash" -> toggleTorch(
+                when {
+                    low.contains("wyłącz") || low.contains("wylacz") || low.contains("zgaś") -> false
+                    low.contains("włącz") || low.contains("wlacz") || low.contains("zapal") -> true
+                    else -> null
+                }, voice
+            )
+            first == "miasto" && rest.isNotEmpty() -> setCity(rest)
+            low.contains("pogod") -> {
+                refreshWeather(false)
+                say(weatherLine(), voice)
+            }
+            low.contains("bateri") || low == "battery" ->
+                say("Moc reaktora: ${hud.battery}%" + if (hud.charging) ", trwa ładowanie." else ".", voice)
+            low.contains("godzin") || low == "czas" || low == "time" ->
+                say("Jest " + SimpleDateFormat("HH:mm", pl).format(Date()) + ", sir.", voice)
+            low.contains("krok") -> say("Dziś zrobiłeś ${hud.steps} kroków, sir.", voice)
+            low.contains("wifi") || low.contains("wi-fi") || low.contains("wi fi") -> openWifi()
+            low.contains("bluetooth") -> safeStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            low.startsWith("zablokuj") -> onDoubleTap()
+            low == "blokada" -> requestLockAdmin()
+            low == "ukryte" -> showHiddenDialog()
+            low == "głos" || low == "glos" -> {
+                prefs.voiceReplies = !prefs.voiceReplies
+                say(if (prefs.voiceReplies) "Odpowiedzi głosowe włączone." else "Odpowiedzi głosowe wyłączone.")
+            }
+            low == "home" -> safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
+            low.contains("ustawieni") || low == "settings" -> safeStart(Intent(Settings.ACTION_SETTINGS))
+            low == "jarvis" || low.contains("jesteś tam") -> say("Do usług, sir.", voice)
+            first in setOf("szukaj", "wyszukaj", "search", "google", "znajdź", "znajdz") && rest.isNotEmpty() -> webSearch(rest)
+            low.startsWith("zadzwoń") || low.startsWith("zadzwon") -> safeStart(Intent(Intent.ACTION_DIAL))
+            first == "zapamiętaj" || first == "zapamietaj" -> remember(rest, voice)
+            low.startsWith("co pamiętasz") || low.startsWith("co pamietasz") || low == "pamięć" -> recallMemory(voice)
+            low.startsWith("zapomnij") -> {
+                prefs.memory = emptyList()
+                history.clear()
+                saveHistory()
+                say("Pamięć wyczyszczona, sir.", voice)
+            }
+            first == "protokół" || first == "protokol" || first == "protocol" -> runProtocol(rest, voice)
+            low == "dobranoc" -> runProtocol("dobranoc", voice)
+            low == "skaner" || low == "skanuj" || low == "skan" || low.startsWith("co to jest") || low.startsWith("zeskanuj") -> openScanner()
+            (first == "zanotuj" || first == "notatka" || first == "notuj") && rest.isNotEmpty() -> addNote(rest, voice)
+            low == "notatki" || low.startsWith("co zanotowa") || low == "moje notatki" || low == "pokaż notatki" -> showNotes()
+            low == "nowa rozmowa" || low == "reset rozmowy" -> {
+                history.clear()
+                saveHistory()
+                say("Zaczynamy od nowa, sir.", voice)
+            }
+            first == "ai" || first == "zapytaj" || low.startsWith("jarvis,") -> askAI(if (first == "jarvis,") rest else rest.ifEmpty { cmd }, voice)
+            low == "pobierz ai" || low == "jarvis ai" -> setupNano()
+            isQuestion(low) && prefs.aiMode != "off" -> askAI(cmd, voice)
+            first in OPEN_WORDS && rest.isNotEmpty() -> openByName(rest, voice)
+            else -> openByName(cmd, voice)
+        }
+    }
+
+    // ---------- v3: suggestions, music, alarms, night, updates ----------
+
+    private fun chip(text: String, action: () -> Unit): TextView {
+        return Holo.label(this, text, 13f).apply {
+            background = Holo.frame(this@MainActivity)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            maxLines = 1
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                action()
+            }
+        }
+    }
+
+    private fun updateSuggestions(raw: String) {
+        val q = raw.trim()
+        suggestRow.removeAllViews()
+        if (q.isEmpty()) {
+            if (input.hasFocus()) showQuickCommands() else suggestScroll.visibility = View.GONE
+            return
+        }
+        val chips = ArrayList<TextView>()
+        if (Calc.looksLikeMath(q)) {
+            val r = Calc.eval(q)
+            if (r != null) {
+                val res = Calc.format(r)
+                chips.add(chip("= $res") {
+                    input.setText(res)
+                    input.setSelection(res.length)
+                })
+            }
+        } else {
+            val name = stripOpenWord(q).lowercase(Locale.ROOT)
+            if (name.isNotEmpty()) {
+                val hidden = prefs.hidden
+                val matches = apps.filter { it.key !in hidden && it.label.lowercase(Locale.ROOT).contains(name) }
+                    .sortedWith(Comparator { x, y ->
+                        val sx = if (x.label.lowercase(Locale.ROOT).startsWith(name)) 0 else 1
+                        val sy = if (y.label.lowercase(Locale.ROOT).startsWith(name)) 0 else 1
+                        if (sx != sy) sx - sy else prefs.count(y.key) - prefs.count(x.key)
+                    })
+                    .take(5)
+                for (app in matches) chips.add(chip("> " + app.label) {
+                    input.setText("")
+                    launch(app)
+                })
+            }
+            chips.add(chip("szukaj w sieci: $q") {
+                input.setText("")
+                webSearch(q)
+            })
+        }
+        for (c in chips) {
+            val lp = LinearLayout.LayoutParams(Holo.WRAP, Holo.WRAP)
+            lp.marginEnd = dp(8)
+            suggestRow.addView(c, lp)
+        }
+        suggestScroll.visibility = View.VISIBLE
+        suggestScroll.scrollTo(0, 0)
+    }
+
+    private val knownCommands = listOf(
+        "aktualizuj", "aplikacje", "ustawienia", "bateria", "pogoda", "latarka", "blokada",
+        "bluetooth", "ukryte", "powiadomienia", "zablokuj", "jarvis", "panel", "kroki", "help", "pomoc"
+    )
+
+    private fun fixTypo(low: String): String? {
+        if (low.contains(' ') || low.length < 4) return null
+        if (low in knownCommands) return null
+        if (apps.any { it.label.lowercase(Locale.ROOT).startsWith(low) }) return null
+        val best = knownCommands.minByOrNull { editDistance(it, low) } ?: return null
+        val dist = editDistance(best, low)
+        return if (dist in 1..(if (low.length >= 7) 2 else 1)) best else null
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        val dp = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = dp[0]
+            dp[0] = i
+            for (j in 1..b.length) {
+                val tmp = dp[j]
+                dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
+                prev = tmp
+            }
+        }
+        return dp[b.length]
+    }
+
+    private fun showQuickCommands() {
+        suggestRow.removeAllViews()
+        for (h in prefs.history.asReversed().distinct().take(4)) {
+            val c = chip("↺ $h") {
+                input.setText("")
+                hideKeyboard(input)
+                recordHistory(h)
+                runCommand(h, false)
+            }
+            val lp = LinearLayout.LayoutParams(Holo.WRAP, Holo.WRAP)
+            lp.marginEnd = dp(8)
+            suggestRow.addView(c, lp)
+        }
+        val quick = listOf(
+            "pogoda jutro", "co mam dziś", "skaner", "tłumacz", "stan zbroi", "latarka", "minutnik 10 min",
+            "notatki", "protokół dobranoc", "opcje", "help"
+        )
+        for (cmd in quick) {
+            val c = chip(cmd) {
+                input.setText("")
+                hideKeyboard(input)
+                runCommand(cmd, false)
+            }
+            val lp = LinearLayout.LayoutParams(Holo.WRAP, Holo.WRAP)
+            lp.marginEnd = dp(8)
+            suggestRow.addView(c, lp)
+        }
+        suggestScroll.visibility = View.VISIBLE
+        suggestScroll.scrollTo(0, 0)
+    }
+
+    private fun stripOpenWord(q: String): String {
+        val first = q.substringBefore(' ').lowercase(Locale.ROOT)
+        return if (first in OPEN_WORDS && q.contains(' ')) q.substringAfter(' ').trim() else q
+    }
+
+    private fun media(code: Int) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        handler.postDelayed({ updateStats() }, 600)
+    }
+
+    private fun tryMusic(low: String, voice: Boolean): Boolean {
+        val about = low.contains("muzyk") || low.contains("piosenk") || low.contains("utw")
+        val code = when {
+            low == "pauza" || low == "stop" || low.startsWith("zatrzymaj") || (about && (low.contains("wyłącz") || low.contains("pauz"))) ->
+                KeyEvent.KEYCODE_MEDIA_PAUSE
+            low == "graj" || low == "play" || low.startsWith("wznów") || low.startsWith("wznow") || (about && (low.contains("włącz") || low.contains("graj"))) ->
+                KeyEvent.KEYCODE_MEDIA_PLAY
+            low.startsWith("następn") || low.startsWith("nastepn") || low == "dalej" || low == "next" || low.contains("przewiń") ->
+                KeyEvent.KEYCODE_MEDIA_NEXT
+            low.startsWith("poprzedni") || low == "wstecz" || low == "prev" ->
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> return false
+        }
+        media(code)
+        say(
+            when (code) {
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> "Wstrzymuję muzykę, sir."
+                KeyEvent.KEYCODE_MEDIA_PLAY -> "Wznawiam muzykę, sir."
+                KeyEvent.KEYCODE_MEDIA_NEXT -> "Następny utwór."
+                else -> "Poprzedni utwór."
+            }, voice
+        )
+        return true
+    }
+
+    private fun tryAlarm(low: String, voice: Boolean): Boolean {
+        if (!(low.contains("budzik") || low.contains("obudź") || low.contains("obudz") || low.startsWith("alarm"))) return false
+        val m = Regex("(\\d{1,2})(?:[:. ](\\d{2}))?").find(low)
+        if (m == null) {
+            safeStart(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+            return true
+        }
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toIntOrNull() ?: 0
+        if (h > 23 || min > 59) {
+            say("Nieprawidłowa godzina, sir.", voice)
+            return true
+        }
+        val i = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, h)
+            .putExtra(AlarmClock.EXTRA_MINUTES, min)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "J.A.R.V.I.S.")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        if (safeStart(i)) say(String.format(pl, "Budzik ustawiony na %d:%02d, sir.", h, min), voice)
+        return true
+    }
+
+    private fun tryTimer(low: String, voice: Boolean): Boolean {
+        if (!(low.contains("minutnik") || low.contains("timer") || low.startsWith("odlicz"))) return false
+        var secs = 0
+        Regex("(\\d+)\\s*(godz|h|min|m|sek|s)").findAll(low).forEach { mm ->
+            val n = mm.groupValues[1].toInt()
+            val u = mm.groupValues[2]
+            secs += when {
+                u.startsWith("godz") || u == "h" -> n * 3600
+                u.startsWith("min") || u == "m" -> n * 60
+                else -> n
+            }
+        }
+        if (secs == 0) {
+            Regex("(\\d+)").find(low)?.let { secs = it.groupValues[1].toInt() * 60 }
+        }
+        if (secs <= 0) {
+            say("Na ile ustawić minutnik, sir? Np. minutnik 10 minut.", voice)
+            return true
+        }
+        val i = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, secs)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, "J.A.R.V.I.S.")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        if (safeStart(i)) say("Minutnik: ${durationText(secs)}. Odliczam, sir.", voice)
+        return true
+    }
+
+    private fun durationText(secs: Int): String {
+        val h = secs / 3600
+        val m = (secs % 3600) / 60
+        val sec = secs % 60
+        val parts = ArrayList<String>()
+        if (h > 0) parts.add("$h godz.")
+        if (m > 0) parts.add("$m min")
+        if (sec > 0) parts.add("$sec s")
+        return parts.joinToString(" ")
+    }
+
+    private fun isNight(): Boolean {
+        return when (prefs.nightMode) {
+            "on" -> true
+            "off" -> false
+            else -> {
+                val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                h >= 23 || h < 5
+            }
+        }
+    }
+
+    private fun setNight(low: String, voice: Boolean) {
+        prefs.nightMode = when {
+            low.endsWith("on") || low.endsWith("włącz") || low.endsWith("wlacz") -> "on"
+            low.endsWith("off") || low.endsWith("wyłącz") || low.endsWith("wylacz") -> "off"
+            low.endsWith("auto") -> "auto"
+            else -> if (isNight()) "off" else "on"
+        }
+        hud.night = isNight()
+        val label = when (prefs.nightMode) {
+            "on" -> "włączony"
+            "off" -> "wyłączony"
+            else -> "automatyczny (23:00–5:00)"
+        }
+        say("Tryb nocny: $label.", voice)
+    }
+
+    private fun maybeBriefing() {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        if (h !in 5..11 || prefs.briefDay == today) return
+        prefs.briefDay = today
+        handler.postDelayed({
+            val parts = ArrayList<String>()
+            parts.add("Dzień dobry, sir.")
+            if (hud.weatherTemp != "--") parts.add("${prefs.city}: ${hud.weatherTemp}, ${hud.weatherDesc}.")
+            parts.add("Moc reaktora ${hud.battery}%.")
+            if (hud.steps != "--") parts.add("Wszystkie systemy sprawne.")
+            say(parts.joinToString(" "), true)
+        }, 3500)
+    }
+
+    private fun checkUpdates(manual: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!manual && now - prefs.lastUpdateCheck < 6 * 3600_000L) return
+        prefs.lastUpdateCheck = now
+        if (manual) say("Sprawdzam aktualizacje, sir...")
+        Thread {
+            val latest = try {
+                Updater.latestBuild()
+            } catch (_: Exception) {
+                null
+            }
+            val current = Updater.currentBuild(this)
+            runOnUiThread {
+                if (latest != null && latest > current) {
+                    offerUpdate(latest, current)
+                } else if (manual) {
+                    say(if (latest == null) "Nie mogę połączyć się z serwerem aktualizacji." else "Masz najnowszą wersję (#$current), sir.")
+                }
+            }
+        }.start()
+    }
+
+    private fun offerUpdate(latest: Int, current: Int) {
+        if (updateDialogShown || isFinishing) return
+        updateDialogShown = true
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Aktualizacja Stark HUD")
+            .setMessage("Dostępna jest nowa wersja #$latest (masz #$current). Zainstalować, sir?")
+            .setPositiveButton("Instaluj") { _, _ -> installUpdate() }
+            .setNegativeButton("Później", null)
+            .setOnDismissListener { updateDialogShown = false }
+            .show()
+    }
+
+    private fun installUpdate() {
+        say("Pobieram aktualizację, sir...")
+        Thread {
+            try {
+                Updater.downloadAndInstall(applicationContext)
+                runOnUiThread { say("Zatwierdź instalację. Jeśli telefon zapyta, zezwól Stark HUD na instalowanie aplikacji.") }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    say("Nie udało się automatycznie. Otwieram link do pobrania.")
+                    safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES_PAGE)))
+                }
+            }
+        }.start()
+    }
+
+    // ---------- v5 ----------
+
+    fun hasPerm(p: String): Boolean = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private fun installCrashHandler() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { th, ex ->
+            try {
+                getSharedPreferences("stark", Context.MODE_PRIVATE).edit()
+                    .putString("crash", Log.getStackTraceString(ex).take(2500))
+                    .commit()
+            } catch (_: Exception) {
+            }
+            prev?.uncaughtException(th, ex)
+        }
+    }
+
+    private fun checkCrashReport() {
+        val trace = prefs.crash
+        if (trace.isEmpty() || isFinishing) return
+        prefs.crash = ""
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("J.A.R.V.I.S. wykrył awarię")
+            .setMessage("Ostatnio launcher się zamknął. Wysłać raport do twórcy na GitHubie? Otworzy się strona, stuknij tam „Submit new issue”.")
+            .setPositiveButton("Wyślij") { _, _ ->
+                val build = Updater.currentBuild(this)
+                val body = "Wersja #$build, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}\n\n```\n$trace\n```"
+                val url = "https://github.com/Darknespl/stark-launcher/issues/new?title=" +
+                    Uri.encode("Awaria w wersji #$build") + "&body=" + Uri.encode(body)
+                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+            .setNegativeButton("Nie", null)
+            .show()
+    }
+
+    private fun applyThemeToViews() {
+        findViewById<View>(R.id.root).setBackgroundColor(Holo.BG)
+        window.navigationBarColor = Holo.BG
+        findViewById<View>(R.id.dock).background = Holo.dock(this)
+        findViewById<View>(R.id.dockDivider).setBackgroundColor(Holo.DIM)
+        output.background = GradientDrawable().apply {
+            setColor(Holo.withAlpha(Holo.BG, 0xF2))
+            setStroke(dp(1), Holo.CYAN)
+            cornerRadius = 10f * resources.displayMetrics.density
+        }
+        output.setTextColor(Holo.WHITE)
+        input.setTextColor(Holo.WHITE)
+        input.setHintTextColor(Holo.LINE)
+        findViewById<TextView>(R.id.prompt).setTextColor(Holo.CYAN)
+        musicState.setTextColor(Holo.SOFT)
+        for (id in listOf(R.id.musicPrev, R.id.musicPlay, R.id.musicNext, R.id.mic)) {
+            findViewById<ImageView>(id).setColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+        }
+        findViewById<View>(R.id.optionsHost).setBackgroundColor(Holo.PANEL)
+        findViewById<View>(R.id.drawerHost).setBackgroundColor(Holo.PANEL)
+    }
+
+    fun openOptions() = options.show()
+
+    fun nextTheme() {
+        val list = Holo.THEMES
+        val idx = list.indexOfFirst { it.id == Holo.theme.id }
+        switchTheme(list[(idx + 1) % list.size].id)
+    }
+
+    private fun setThemeByName(name: String) {
+        val n = name.lowercase(Locale.ROOT).replace(" ", "").replace(".", "")
+        val t = Holo.THEMES.firstOrNull { it.id.contains(n) || it.name.lowercase(Locale.ROOT).replace(" ", "").replace(".", "").contains(n) }
+        if (t == null) {
+            say("Dostępne motywy: " + Holo.THEMES.joinToString(", ") { it.name })
+        } else {
+            switchTheme(t.id)
+        }
+    }
+
+    private fun switchTheme(id: String) {
+        prefs.theme = id
+        val t = Holo.THEMES.first { it.id == id }
+        say("Ładuję zbroję: ${t.name}.", true)
+        handler.postDelayed({ recreate() }, 900)
+    }
+
+    fun cycleNight() {
+        prefs.nightMode = when (prefs.nightMode) {
+            "auto" -> "on"
+            "on" -> "off"
+            else -> "auto"
+        }
+        hud.night = isNight()
+    }
+
+    fun openDrawerForOrbit() {
+        drawer.show()
+        say("Przytrzymaj ikonę aplikacji i wybierz: Dodaj do orbity / Usuń z orbity.")
+    }
+
+    fun setLockWallpaper() {
+        say("Generuję tapetę ekranu blokady, sir...")
+        Thread {
+            val ok = try {
+                LockWallpaper.setLock(applicationContext)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread {
+                say(if (ok) "Tapeta ekranu blokady ustawiona. Zablokuj telefon, żeby zobaczyć." else "Nie udało się ustawić tapety, sir.", true)
+            }
+        }.start()
+    }
+
+    fun askCity() {
+        val et = EditText(this).apply {
+            setText(prefs.city)
+            setTextColor(Holo.WHITE)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Miasto pogody")
+            .setView(et)
+            .setPositiveButton("Zapisz") { _, _ ->
+                val v = et.text.toString().trim()
+                if (v.isNotEmpty()) setCity(v)
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
+    fun requestAllPermissions(code: Int = REQ_PERMS) {
+        val perms = ArrayList<String>()
+        if (Build.VERSION.SDK_INT >= 29) perms.add(Manifest.permission.ACTIVITY_RECOGNITION)
+        perms.add(Manifest.permission.READ_CONTACTS)
+        perms.add(Manifest.permission.CALL_PHONE)
+        perms.add(Manifest.permission.READ_CALENDAR)
+        if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missing = perms.filter { !hasPerm(it) }
+        if (missing.isEmpty()) {
+            say("Wszystkie uprawnienia są już nadane, sir.")
+            if (code == REQ_ONBOARD) onboard(3)
+            return
+        }
+        requestPermissions(missing.toTypedArray(), code)
+    }
+
+    fun requestLockAdminPublic() = requestLockAdmin()
+
+    fun checkUpdatesPublic() = checkUpdates(true)
+
+    fun exportBackup() {
+        if (Build.VERSION.SDK_INT < 29) {
+            say("Eksport wymaga Androida 10 lub nowszego.")
+            return
+        }
+        try {
+            val name = "stark_hud_kopia_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date()) + ".json"
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/json")
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException()
+            contentResolver.openOutputStream(uri)?.use { it.write(prefs.exportJson().toByteArray()) }
+            say("Kopia zapisana w Pobranych: $name", true)
+        } catch (_: Exception) {
+            say("Nie udało się zapisać kopii, sir.")
+        }
+    }
+
+    fun importBackup() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_IMPORT)
+        } catch (_: Exception) {
+            say("Nie mogę otworzyć wyboru pliku.")
+        }
+    }
+
+    fun startOnboarding() {
+        onboard(0)
+    }
+
+    private fun onboard(step: Int) {
+        if (isFinishing) return
+        val b = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setCancelable(false)
+        when (step) {
+            0 -> {
+                say("Witaj, sir. Jestem J.A.R.V.I.S. Skonfigurujmy system.", true)
+                b.setTitle("Witaj, sir")
+                    .setMessage("Jestem J.A.R.V.I.S. W kilku krokach przygotuję system: ekran główny, uprawnienia, pogodę i blokadę.")
+                    .setPositiveButton("Zaczynamy") { _, _ -> onboard(1) }
+                    .setNegativeButton("Pomiń") { _, _ -> onboard(5) }
+            }
+            1 -> {
+                val rm = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java) else null
+                if (rm == null || rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    onboard(2)
+                    return
+                }
+                b.setTitle("1/4  Ekran główny")
+                    .setMessage("Ustaw Stark HUD jako aplikację ekranu głównego.")
+                    .setPositiveButton("Ustaw") { _, _ -> askForHomeRole() }
+                    .setNegativeButton("Pomiń") { _, _ -> onboard(2) }
+            }
+            2 -> {
+                b.setTitle("2/4  Uprawnienia")
+                    .setMessage("Kroki, kontakty (dzwonienie głosem), połączenia i kalendarz. Wszystko zostaje na telefonie.")
+                    .setPositiveButton("Nadaj") { _, _ -> requestAllPermissions(REQ_ONBOARD) }
+                    .setNegativeButton("Pomiń") { _, _ -> onboard(3) }
+            }
+            3 -> {
+                val et = EditText(this).apply {
+                    setText(prefs.city)
+                    setTextColor(Holo.WHITE)
+                    setSingleLine(true)
+                }
+                b.setTitle("3/4  Miasto pogody")
+                    .setView(et)
+                    .setPositiveButton("Dalej") { _, _ ->
+                        val v = et.text.toString().trim()
+                        if (v.isNotEmpty() && v != prefs.city) setCity(v)
+                        onboard(4)
+                    }
+            }
+            4 -> {
+                b.setTitle("4/4  Blokada ekranu")
+                    .setMessage("Chcesz blokować telefon podwójnym stuknięciem w HUD?")
+                    .setPositiveButton("Tak") { _, _ ->
+                        requestLockAdmin()
+                        onboard(5)
+                    }
+                    .setNegativeButton("Nie") { _, _ -> onboard(5) }
+            }
+            else -> {
+                prefs.onboarded = true
+                say("Systemy gotowe, sir. Przytrzymaj ekran, aby mówić. Przesuń w górę po aplikacje, w dół po panel. Wpisz opcje, aby otworzyć ustawienia.", true)
+                return
+            }
+        }
+        b.show()
+    }
+
+    private fun batteryReactions(nowCharging: Boolean) {
+        val prev = lastCharging
+        lastCharging = nowCharging
+        val lvl = hud.battery
+        if (prev != null && prev != nowCharging) {
+            if (nowCharging) say("Zasilanie podłączone. Reaktor się ładuje, sir.", true)
+            else say("Zasilanie odłączone. Moc reaktora $lvl%.", false)
+        }
+        if (nowCharging && lvl >= 100 && !fullWarned) {
+            fullWarned = true
+            if (prev != null) say("Reaktor w pełni naładowany, sir.", true)
+        }
+        if (!nowCharging) fullWarned = false
+        if (!nowCharging && lvl in 1..15 && !prefs.lowWarned) {
+            prefs.lowWarned = true
+            say("Uwaga, sir. Moc reaktora spadła do $lvl%. Zalecam podłączenie zasilania.", true)
+        }
+        if (lvl > 20 || nowCharging) prefs.lowWarned = false
+    }
+
+    private fun callContact(name: String, sms: Boolean, voice: Boolean) {
+        if (!hasPerm(Manifest.permission.READ_CONTACTS)) {
+            pendingCommand = (if (sms) "napisz do " else "zadzwoń do ") + name
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE), REQ_CONTACTS)
+            return
+        }
+        val hit = try {
+            Contacts.find(this, name)
+        } catch (_: Exception) {
+            null
+        }
+        if (hit == null) {
+            say("Nie znalazłem kontaktu \"$name\", sir.", voice)
+            return
+        }
+        if (sms) {
+            say("Wiadomość do: ${hit.name}.", voice)
+            safeStart(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(hit.number))))
+        } else {
+            say("Łączę z: ${hit.name}, sir.", voice)
+            val action = if (hasPerm(Manifest.permission.CALL_PHONE)) Intent.ACTION_CALL else Intent.ACTION_DIAL
+            safeStart(Intent(action, Uri.parse("tel:" + Uri.encode(hit.number))))
+        }
+    }
+
+    private fun loadEvents() {
+        if (!hasPerm(Manifest.permission.READ_CALENDAR)) {
+            hud.nextEvent = ""
+            return
+        }
+        Thread {
+            val list = try {
+                Cal.upcoming(applicationContext, 48, 8)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            runOnUiThread {
+                events = list
+                hud.nextEvent = list.firstOrNull()?.let { Cal.short(it) } ?: ""
+            }
+        }.start()
+    }
+
+    private fun sayEvents(voice: Boolean) {
+        if (!hasPerm(Manifest.permission.READ_CALENDAR)) {
+            requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
+            return
+        }
+        loadEvents()
+        val today = events.filter { Cal.dayLabel(it.begin) == "DZIŚ" }
+        val msg = when {
+            today.isNotEmpty() -> "Dziś masz ${today.size}: " + today.joinToString("; ") { Cal.spoken(it) } + "."
+            events.isNotEmpty() -> "Dziś nic więcej. Najbliżej: " + Cal.spoken(events.first()) + "."
+            else -> "Kalendarz jest pusty na najbliższe dwa dni, sir."
+        }
+        say(msg, voice)
+    }
+
+    private fun weatherWarning(): String? {
+        val t = tomorrow ?: return null
+        return when {
+            t.min <= -8 -> "jutro silny mróz"
+            t.rain >= 70 && t.code in 71..86 -> "jutro śnieg"
+            t.rain >= 70 -> "jutro deszcz"
+            else -> null
+        }
+    }
+
+    private fun sayTomorrow(voice: Boolean) {
+        val t = tomorrow
+        if (t == null) {
+            refreshWeather(true)
+            say("Pobieram prognozę, sir. Zapytaj za chwilę.", voice)
+            return
+        }
+        var msg = "Jutro w mieście ${prefs.city}: od ${t.min.roundToInt()} do ${t.max.roundToInt()} stopni, ${Weather.describe(t.code)}"
+        if (t.rain > 0) msg += ", szansa opadów ${t.rain}%"
+        msg += "."
+        if (t.min <= -8) msg += " Ubierz się ciepło, sir."
+        say(msg, voice)
+    }
+
+    // ---------- JARVIS AI ----------
+
+    private val questionWords = listOf(
+        "jak", "co", "ile", "kiedy", "dlaczego", "czemu", "czy", "kto", "gdzie", "jaki", "jaka", "jakie",
+        "który", "która", "które", "opowiedz", "wyjaśnij", "wyjasnij", "powiedz", "napisz", "przetłumacz",
+        "przetlumacz", "pomóż", "pomoz", "doradź", "podaj", "wymyśl", "przelicz", "porównaj", "streść"
+    )
+
+    private fun isQuestion(low: String): Boolean {
+        if (low.endsWith("?")) return true
+        val words = low.split(' ').filter { it.isNotBlank() }
+        if (words.size < 3) return false
+        return words.first().trimEnd(',') in questionWords
+    }
+
+    private fun remember(fact: String, voice: Boolean) {
+        val f = fact.trim().removePrefix("że ").removePrefix("ze ").trim()
+        if (f.isEmpty()) {
+            say("Co mam zapamiętać, sir? Np. zapamiętaj że trening mam we wtorki.", voice)
+            return
+        }
+        val list = prefs.memory.toMutableList()
+        val fl = f.lowercase(Locale.ROOT)
+        if (list.any { it.lowercase(Locale.ROOT) == fl }) {
+            say("To już wiem, sir.", voice)
+            return
+        }
+        list.add(f.replaceFirstChar { it.uppercase() })
+        prefs.memory = list.takeLast(100)
+        say("Zapamiętałem: $f", voice)
+    }
+
+    private fun recallMemory(voice: Boolean) {
+        val m = prefs.memory
+        if (m.isEmpty()) {
+            say("Nic jeszcze nie zapamiętałem, sir. Powiedz: zapamiętaj że…", voice)
+        } else {
+            say("Pamiętam: " + m.takeLast(6).joinToString("; ") + ".", voice)
+        }
+    }
+
+    private fun systemPrompt(): String {
+        val now = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", pl).format(Date())
+        val sb = StringBuilder()
+        sb.append("Jesteś J.A.R.V.I.S., osobisty asystent AI w telefonie użytkownika, w stylu z filmów o Iron Manie. ")
+        sb.append("Zwracasz się do użytkownika „sir”. Odpowiadasz zawsze po polsku, zwięźle (najwyżej 3 krótkie zdania), ")
+        sb.append("bez list, bez markdown i bez emoji, bo odpowiedź jest czytana na głos. ")
+        sb.append("Dane z telefonu: teraz $now. Bateria ${hud.battery}%")
+        if (hud.charging) sb.append(" (ładuje się)")
+        sb.append(". ")
+        if (hud.weatherTemp != "--") sb.append("Pogoda w mieście ${prefs.city}: ${hud.weatherTemp}, ${hud.weatherDesc}. ")
+        tomorrow?.let { sb.append("Jutro od ${it.min.roundToInt()} do ${it.max.roundToInt()} stopni, ${Weather.describe(it.code)}. ") }
+        if (events.isNotEmpty()) sb.append("Najbliższe wydarzenia: " + events.take(3).joinToString("; ") { Cal.spoken(it) } + ". ")
+        if (hud.steps != "--") sb.append("Kroki dziś: ${hud.steps}. ")
+        val notes = prefs.notes
+        if (notes.isNotEmpty()) sb.append("Ostatnie notatki: " + notes.takeLast(5).joinToString("; ") { it.substringAfter('|') } + ". ")
+        val mem = prefs.memory
+        if (mem.isNotEmpty()) sb.append("Fakty o użytkowniku: " + mem.takeLast(15).joinToString("; ") + ". ")
+        sb.append("\nJeśli prośba wymaga działania w telefonie, po odpowiedzi dodaj osobne linie zaczynające się od CMD: ")
+        sb.append("z dokładnie jedną komendą w linii. Dozwolone komendy: budzik HH:MM, minutnik N min, latarka on, latarka off, ")
+        sb.append("tryb nocny on, tryb nocny off, pauza, graj, następna, poprzednia, open <nazwa aplikacji>, zadzwoń do <imię>, ")
+        sb.append("napisz do <imię>, szukaj <fraza>, wifi, bluetooth, motyw <nazwa>, zapamiętaj <fakt>, ")
+        sb.append("przypomnij HH:MM <treść>, przypomnij za N min <treść>, wydarzenie dziś|jutro|RRRR-MM-DD HH:MM <tytuł>, ")
+        sb.append("zanotuj <treść>, skaner, protokół dobranoc, protokół dzień dobry, protokół impreza, protokół skupienie, ")
+        sb.append("ogłoś <tekst>, codziennie o HH:MM <komenda>, kiedy podłączę słuchawki <komenda>, kiedy podłączę ładowarkę <komenda>, ")
+        sb.append("kiedy bateria spadnie do N% <komenda>, kiedy połączę się z wifi <komenda>, kiedy wyjdę z domu <komenda>, kiedy wsiądę do auta <komenda>, diagnostyka, tłumacz, hełm, warsztat, zaparkowałem, gdzie zaparkowałem, agent <zadanie>. ")
+        sb.append("Komenda agent <zadanie> uruchamia agenta, który sam obsługuje inne aplikacje (np. agent odpisz Kacprowi na Messengerze że będę o 8, agent wyszukaj na YouTube przepis na naleśniki). Używaj jej tylko, gdy użytkownik prosi o działanie w innej aplikacji, którego nie da się zrobić inną komendą; opisz zadanie dokładnie, z pełną treścią wiadomości. ")
+        sb.append("Możesz dodać kilka linii CMD, jeśli prośba ma kilka kroków. ")
+        sb.append("Jeśli użytkownik poda o sobie trwały fakt (imię, upodobania, plan tygodnia, ważne osoby), dodaj CMD: zapamiętaj <fakt>. ")
+        sb.append("Nie wymyślaj innych komend i nie dodawaj CMD, jeśli użytkownik o nic takiego nie prosi.")
+        return sb.toString()
+    }
+
+    fun setupNano() {
+        scope.launch {
+            when (JarvisAI.nanoState()) {
+                0 -> say("Gemini Nano jest gotowy, sir. Możesz zadawać pytania.", true)
+                1 -> {
+                    say("Pobieram model Gemini Nano. Zostań na Wi-Fi, najlepiej z ładowarką, sir.", true)
+                    val ok = JarvisAI.downloadNano { msg -> say("Gemini Nano: $msg") }
+                    if (ok) {
+                        say("Model AI gotowy. Zadaj mi pytanie, sir.", true)
+                    } else {
+                        val err = JarvisAI.lastError
+                        say(
+                            "Pobieranie nie powiodło się" + (if (err.isNotEmpty()) ": $err" else "") +
+                                ". Zaktualizuj Android AICore w Sklepie Play, podłącz Wi-Fi i ładowarkę, potem wpisz: pobierz ai.", true
+                        )
+                    }
+                }
+                2 -> say("Model AI jest właśnie pobierany przez system. Spróbuj za kilka minut, sir.", true)
+                else -> say(
+                    if (prefs.geminiKey.isNotEmpty()) "AI w telefonie jest niedostępne, ale użyję Gemini w chmurze, sir."
+                    else "AI w telefonie jest niedostępne. Dodaj darmowy klucz Gemini w opcjach, sir.", true
+                )
+            }
+        }
+    }
+
+    fun aiStatusLabel(cb: (String) -> Unit) {
+        scope.launch {
+            val nano = when (JarvisAI.nanoState()) {
+                0 -> "NANO OK"
+                1 -> "NANO DO POBRANIA"
+                2 -> "NANO POBIERANIE"
+                else -> "NANO BRAK"
+            }
+            val cloud = if (prefs.geminiKey.isNotEmpty()) " + CHMURA" else ""
+            cb(nano + cloud)
+        }
+    }
+
+    private fun askAI(question: String, voice: Boolean) {
+        val q = question.trim()
+        if (q.isEmpty()) return
+        if (aiBusy) {
+            say("Chwileczkę, sir, jeszcze myślę.")
+            return
+        }
+        aiBusy = true
+        hud.voiceState = 2
+        say("J.A.R.V.I.S. analizuje…")
+        val recall = try {
+            Journal.search(this, q, prefs.notes, prefs.memory, 6)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val system = systemPrompt() + if (recall.isEmpty()) "" else
+            "\nWspomnienia z pamięci długoterminowej, które mogą dotyczyć pytania (użyj ich, jeśli pasują, podając kiedy to było): " + recall.joinToString(" | ")
+        val hist = history.toList()
+        val mode = prefs.aiMode
+        val key = prefs.geminiKey
+        val model = prefs.geminiModel
+        scope.launch {
+            var answer: String? = null
+            var error: String? = null
+            if (mode == "auto" || mode == "nano") {
+                answer = JarvisAI.askNano(system, hist, q)
+            }
+            if (answer.isNullOrBlank() && mode != "nano" && key.isNotEmpty()) {
+                try {
+                    answer = withContext(Dispatchers.IO) { JarvisAI.askCloud(key, model, system, hist, q) }
+                } catch (e: Exception) {
+                    error = e.message
+                }
+            }
+            aiBusy = false
+            if (answer.isNullOrBlank()) {
+                val msg = when {
+                    error != null -> "Błąd chmury AI: " + (error ?: "").take(120)
+                    key.isEmpty() -> "AI w telefonie nie odpowiada. Wpisz: pobierz ai, albo dodaj darmowy klucz Gemini w opcjach."
+                    else -> "Nie mam teraz odpowiedzi, sir."
+                }
+                say(msg, voice)
+                return@launch
+            }
+            handleAnswer(q, answer, voice)
+        }
+    }
+
+    private fun handleAnswer(q: String, answer: String, voice: Boolean) {
+        val cmdRe = Regex("^\\s*[\\[(`*-]*\\s*CMD\\s*[:：]\\s*(.+?)[\\])`*]*\\s*$", RegexOption.IGNORE_CASE)
+        val lines = answer.lines()
+        val cmds = lines.mapNotNull { cmdRe.find(it)?.groupValues?.get(1)?.trim() }
+            .map { it.trimEnd('.', ';') }
+            .filter { it.isNotEmpty() }
+        val text = lines.filter { cmdRe.find(it) == null }
+            .joinToString(" ").replace("*", "").replace(Regex("\\s+"), " ").trim()
+        history.add(Turn(q, text.ifEmpty { "Wykonano." }))
+        if (text.isNotEmpty()) Journal.add(this, "J", text)
+        while (history.size > 10) history.removeAt(0)
+        saveHistory()
+
+        val ql = q.lowercase(Locale.ROOT)
+        val allowContact = ql.contains("zadzw") || ql.contains("napisz") || ql.contains("sms") || ql.contains("wiadomo")
+        val done = ArrayList<String>()
+        for (c in cmds.take(5)) {
+            val cl = c.lowercase(Locale.ROOT)
+            if ((cl.startsWith("zadzwoń") || cl.startsWith("zadzwon") || cl.startsWith("napisz")) && !allowContact) continue
+            runCommand(c, false)
+            done.add(c)
+        }
+        val shown = if (done.isEmpty()) text else text + "\n▸ " + done.joinToString("  ▸ ")
+        output.postDelayed({
+            say(shown.ifEmpty { "Zrobione, sir." }, false)
+            if (text.isNotEmpty() && prefs.voiceReplies) {
+                this.voice.speak(text)
+            } else {
+                handler.postDelayed({ onSpeechFinished() }, 800)
+            }
+        }, if (done.isEmpty()) 0L else 400L)
+    }
+
+    fun askGeminiKey() {
+        val et = EditText(this).apply {
+            hint = "AIza…"
+            setText(prefs.geminiKey)
+            setTextColor(Holo.WHITE)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Klucz Gemini API")
+            .setMessage("Darmowy klucz utworzysz na aistudio.google.com (Get API key). Klucz zostaje tylko w tym telefonie i nie trafia do kopii ustawień.")
+            .setView(et)
+            .setPositiveButton("Zapisz") { _, _ ->
+                prefs.geminiKey = et.text.toString().trim()
+                say(if (prefs.geminiKey.isEmpty()) "Klucz usunięty." else "Klucz zapisany. Chmura AI aktywna, sir.", true)
+            }
+            .setNeutralButton("Otwórz AI Studio") { _, _ ->
+                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
+    fun showMemory() {
+        val facts = prefs.memory
+        if (facts.isEmpty()) {
+            say("Pamięć jest pusta. Powiedz np.: zapamiętaj że trening mam we wtorki.", true)
+            return
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Pamięć J.A.R.V.I.S. – stuknij, aby usunąć")
+            .setItems(facts.toTypedArray()) { _, which ->
+                val list = prefs.memory.toMutableList()
+                if (which in list.indices) {
+                    val removed = list.removeAt(which)
+                    prefs.memory = list
+                    say("Zapomniałem: $removed")
+                }
+            }
+            .setNeutralButton("Wyczyść wszystko") { _, _ ->
+                prefs.memory = emptyList()
+                say("Pamięć wyczyszczona, sir.")
+            }
+            .setNegativeButton("Zamknij", null)
+            .show()
+    }
+
+    // ---------- v10: automations, history, wake word, proactive ----------
+
+    fun activeRules(): Int = rules.count { it.enabled }
+
+    private fun checkWhatsNew() {
+        if (isFinishing || !prefs.onboarded) return
+        val build = Updater.currentBuild(this)
+        val seen = prefs.lastSeenBuild
+        prefs.lastSeenBuild = build
+        if (seen in 1 until build) {
+            say("Witaj z powrotem, sir. Zbroja ${Workshop.mark(this).lowercase(Locale.ROOT).replace("mark", "Mark")} gotowa.", true)
+            Workshop.showChanges(this)
+        }
+    }
+
+    fun showDiagnostics() {
+        val extra = ArrayList<Pair<String, String>>()
+        extra.add(Pair("PAMIĘĆ RAM", String.format(Locale.US, "%.1f / %.0f GB", hud.ramUsed, hud.ramTotal)))
+        extra.add(Pair("MAGAZYN", String.format(Locale.US, "%.0f / %.0f GB", hud.diskUsed, hud.diskTotal)))
+        extra.add(Pair("SIEĆ", networkLabel()))
+        extra.add(Pair("MOTYW ZBROI", Holo.theme.name))
+        extra.add(Pair("AUTOMATYZACJE", "${activeRules()} aktywnych"))
+        extra.add(Pair("NASŁUCH", if (wake.active) "AKTYWNY" else if (prefs.wakeWord) "CZEKA NA ŁADOWANIE" else "WYŁ."))
+        extra.add(Pair("PROAKTYWNOŚĆ", if (prefs.proactive) "WŁ." else "WYŁ."))
+        extra.add(Pair("PAMIĘĆ JARVIS", "${prefs.memory.size} faktów"))
+        val d = Workshop.diagnose(this, extra)
+        Workshop.showDiagnostics(this, d)
+        say(d.spoken, true)
+    }
+
+    // ---------- Mark 28: workshop, agent, parking, long-term memory, smart rules ----------
+
+    fun runPublic(cmd: String) = runCommand(cmd, true)
+
+    fun openComms(address: String?) {
+        val i = Intent(this, CommsActivity::class.java)
+        if (address != null) i.putExtra("address", address)
+        safeStart(i)
+    }
+
+    fun openHoloLab() {
+        val i = Intent(this, HoloLabActivity::class.java)
+        if (hud.weatherTemp != "--") i.putExtra("weather", "${hud.weatherTemp}, ${hud.weatherDesc}")
+        safeStart(i)
+    }
+
+    fun startAgent(goal: String, voice: Boolean) {
+        if (goal.isBlank()) {
+            askText("Co ma zrobić agent? (np. odpisz Kacprowi na Messengerze, że będę o 8)", "") { g ->
+                if (g.isNotBlank()) startAgent(g.trim(), true)
+            }
+            return
+        }
+        if (prefs.geminiKey.isEmpty()) {
+            say("Agent potrzebuje klucza Gemini, sir. Dodaj go w opcjach.", voice)
+            return
+        }
+        val svc = AgentService.instance
+        if (svc == null) {
+            agentSetup()
+            return
+        }
+        if (svc.busy) {
+            say("Agent już pracuje nad zadaniem, sir.", voice)
+            return
+        }
+        say("Przyjąłem, sir. Agent przejmuje stery.", voice)
+        Journal.add(this, "J", "Agent: zadanie – $goal")
+        handler.postDelayed({ svc.run(goal, prefs.geminiKey, prefs.geminiModel) }, if (voice) 1800L else 300L)
+    }
+
+    fun agentSetup() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Włącz agenta J.A.R.V.I.S.")
+            .setMessage(
+                "Agent obsługuje za ciebie inne aplikacje. Przed wysłaniem, zakupem, usunięciem czy połączeniem zawsze pyta o zgodę, a na górze ekranu ma przycisk STOP.\n\n" +
+                    "1. Stuknij „Informacje o aplikacji”, potem menu ⋮ w prawym górnym rogu → „Zezwól na ustawienia z ograniczeniami” (jeśli ta opcja jest).\n\n" +
+                    "2. Wróć tutaj i stuknij „Ułatwienia dostępu” → Zainstalowane aplikacje → J.A.R.V.I.S. Agent → włącz.\n\n" +
+                    "Podczas zadania treść ekranu jest wysyłana do Gemini."
+            )
+            .setPositiveButton("Ułatwienia dostępu") { _, _ -> safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNeutralButton("Informacje o aplikacji") { _, _ ->
+                safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
+    private fun hasLocation(): Boolean =
+        hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun currentLocation(cb: (android.location.Location?) -> Unit) {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER, "fused")
+            .filter {
+                try {
+                    lm.isProviderEnabled(it)
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        val last = providers.mapNotNull {
+            try {
+                lm.getLastKnownLocation(it)
+            } catch (_: Exception) {
+                null
+            }
+        }.maxByOrNull { it.time }
+        if (last != null && System.currentTimeMillis() - last.time < 60_000 && last.accuracy < 40) {
+            cb(last)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 30 && providers.isNotEmpty()) {
+            val prov = if (android.location.LocationManager.GPS_PROVIDER in providers) android.location.LocationManager.GPS_PROVIDER else providers[0]
+            var answered = false
+            val cs = android.os.CancellationSignal()
+            try {
+                lm.getCurrentLocation(prov, cs, mainExecutor) { loc ->
+                    if (!answered) {
+                        answered = true
+                        cb(loc ?: last)
+                    }
+                }
+            } catch (_: Exception) {
+                answered = true
+                cb(last)
+                return
+            }
+            handler.postDelayed({
+                if (!answered) {
+                    answered = true
+                    cs.cancel()
+                    cb(last)
+                }
+            }, 15000)
+        } else {
+            cb(last)
+        }
+    }
+
+    private fun saveParking(cmd: String, voice: Boolean) {
+        if (!hasLocation()) {
+            pendingCommand = cmd
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
+            return
+        }
+        val low = cmd.lowercase(Locale.ROOT)
+        val note = Regex("^(?:zaparkowa\\S*|zapami\\S+ (?:gdzie zaparkowa\\S*|miejsce parkowania)|parking)\\s*", RegexOption.IGNORE_CASE)
+            .replace(cmd.trim(), "").trim().trim(',', '.', ' ')
+        say("Ustalam pozycję pojazdu, sir…")
+        currentLocation { loc ->
+            if (loc == null) {
+                say("Nie mogę ustalić pozycji. Włącz lokalizację i spróbuj ponownie, sir.", voice)
+            } else {
+                prefs.parking = "${loc.latitude};${loc.longitude};${System.currentTimeMillis()};${loc.accuracy.roundToInt()};${note.replace(';', ',')}"
+                Journal.add(this, "J", "Zapisano miejsce parkowania" + if (note.isNotEmpty()) ": $note" else "")
+                say(
+                    "Miejsce parkowania zapisane, sir" + (if (loc.accuracy > 0) " (dokładność około ${loc.accuracy.roundToInt()} m)" else "") +
+                        (if (note.isNotEmpty() && !low.startsWith("parking")) ". Notatka: $note" else "") + ".", voice
+                )
+            }
+        }
+    }
+
+    private fun findParking(voice: Boolean) {
+        val p = prefs.parking.split(';')
+        val lat = p.getOrNull(0)?.toDoubleOrNull()
+        val lon = p.getOrNull(1)?.toDoubleOrNull()
+        if (lat == null || lon == null) {
+            say("Nie mam zapisanego miejsca parkowania. Po zaparkowaniu powiedz: zaparkowałem.", voice)
+            return
+        }
+        val time = p.getOrNull(2)?.toLongOrNull() ?: 0L
+        val note = p.getOrNull(4).orEmpty()
+        val mins = (System.currentTimeMillis() - time) / 60_000
+        val ago = when {
+            mins < 60 -> "$mins min temu"
+            mins < 48 * 60 -> "${mins / 60} godz. temu"
+            else -> "${mins / 1440} dni temu"
+        }
+        fun report(here: android.location.Location?) {
+            val dist = if (here != null) {
+                val r = FloatArray(1)
+                android.location.Location.distanceBetween(here.latitude, here.longitude, lat, lon, r)
+                r[0]
+            } else -1f
+            val d = when {
+                dist < 0 -> ""
+                dist < 1000 -> ", około ${dist.roundToInt()} m stąd"
+                else -> String.format(Locale.US, ", około %.1f km stąd", dist / 1000f)
+            }
+            say("Auto zaparkowane $ago$d" + (if (note.isNotEmpty()) ". $note" else "") + ". Wyznaczam trasę, sir.", voice)
+            handler.postDelayed({
+                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking")))
+            }, 1500)
+        }
+        if (hasLocation()) currentLocation { report(it) } else report(null)
+    }
+
+    private fun searchMemory(cmd: String, voice: Boolean) {
+        if (prefs.aiMode != "off" && (prefs.geminiKey.isNotEmpty() || prefs.aiMode != "cloud")) {
+            askAI(cmd, voice)
+            return
+        }
+        val hits = Journal.search(this, cmd, prefs.notes, prefs.memory, 3)
+        say(if (hits.isEmpty()) "Nie znalazłem nic na ten temat w pamięci, sir." else "Znalazłem w pamięci: " + hits.joinToString("  |  "), voice)
+    }
+
+    fun showJournal() {
+        val all = Journal.all(this).takeLast(60).reversed()
+        if (all.isEmpty()) {
+            say("Dziennik jest pusty, sir.")
+            return
+        }
+        val items = all.map { "${Journal.stamp(it.time)}  ${if (it.who == "U") "▸" else "◂"}  ${it.text.take(120)}" }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Pamięć długoterminowa (${Journal.size(this)} wpisów)")
+            .setItems(items, null)
+            .setNeutralButton("Wyczyść dziennik") { _, _ ->
+                Journal.clear(this)
+                say("Dziennik wyczyszczony, sir.")
+            }
+            .setNegativeButton("Zamknij", null)
+            .show()
+    }
+
+    private fun aiAvailable(): Boolean = prefs.aiMode != "off" && (prefs.geminiKey.isNotEmpty() || prefs.aiMode != "cloud")
+
+    private fun looksLikeRule(low: String): Boolean {
+        if (low.endsWith("?")) return false
+        if (low.startsWith("jak się") || low.startsWith("jak sie")) return false
+        val start = Regex("^(kiedy|gdy|jeśli|jesli|jeżeli|jezeli|za każdym razem|za kazdym razem|jak)\\s").containsMatchIn(low)
+        val daily = Regex("^(codziennie|każdego dnia|kazdego dnia|co dzień|co dzien|w każd|w kazd|co rano|co wieczór|co wieczor)").containsMatchIn(low)
+        return daily || (start && (low.contains(",") || low.contains(" to ")))
+    }
+
+    private suspend fun aiOnce(system: String, q: String): String? {
+        val mode = prefs.aiMode
+        val key = prefs.geminiKey
+        val model = prefs.geminiModel
+        if (key.isNotEmpty() && mode != "nano") {
+            try {
+                return withContext(Dispatchers.IO) { JarvisAI.askCloud(key, model, system, emptyList(), q, 800, true) }
+            } catch (_: Exception) {
+            }
+        }
+        if (mode == "auto" || mode == "nano") return JarvisAI.askNano(system, emptyList(), q)
+        return null
+    }
+
+    private fun aiRule(cmd: String, voice: Boolean) {
+        say("Projektuję automatyzację…")
+        val triggers = Auto.TRIGGERS.joinToString("; ") { "${it.first} = ${it.second}" }
+        val system = "Zamieniasz polecenie użytkownika na regułę automatyzacji telefonu. " +
+            "Dostępne wyzwalacze (pole t): $triggers. Pole v: dla TIME godzina HH:MM, dla BATTERY liczba procent, dla BT_ON/BT_OFF fragment nazwy urządzenia Bluetooth (pusty = dowolne, auto = zwykle pusty), dla pozostałych pusty. " +
+            "Wyjście z domu to WIFI_OFF, powrót do domu to WIFI_ON, wsiadanie do auta to BT_ON. " +
+            "Pole a: jedna lub kilka komend oddzielonych średnikiem, wyłącznie z listy: budzik HH:MM, minutnik N min, latarka on, latarka off, tryb nocny on, tryb nocny off, " +
+            "pauza, graj, następna, open <nazwa aplikacji>, wifi, bluetooth, motyw <nazwa>, przypomnij za N min <treść>, zanotuj <treść>, protokół dobranoc, protokół dzień dobry, " +
+            "protokół impreza, protokół skupienie, ogłoś <tekst>, raport, pogoda, diagnostyka. Jeśli użytkownik chce czegoś, czego Android nie pozwala aplikacji zrobić samodzielnie (np. wyłączyć Wi-Fi), " +
+            "użyj komendy otwierającej odpowiedni panel (wifi, bluetooth) i ogłoś <krótka informacja>. " +
+            "Odpowiedz wyłącznie JSON: {\"t\":\"...\",\"v\":\"...\",\"a\":\"...\"}. Jeśli to nie jest prośba o automatyzację, odpowiedz {\"error\":\"no\"}."
+        scope.launch {
+            val raw = aiOnce(system, cmd)
+            val js = try {
+                val a = raw?.indexOf('{') ?: -1
+                val b = raw?.lastIndexOf('}') ?: -1
+                if (raw != null && a >= 0 && b > a) org.json.JSONObject(raw.substring(a, b + 1)) else null
+            } catch (_: Exception) {
+                null
+            }
+            val t = js?.optString("t").orEmpty()
+            var v = js?.optString("v").orEmpty()
+            val act = js?.optString("a").orEmpty().trim()
+            if (js == null || js.has("error") || !Auto.valid(t) || act.isEmpty()) {
+                askAI(cmd, voice)
+                return@launch
+            }
+            if (t == Auto.TIME) v = Auto.normTime(v) ?: run {
+                say("Nie rozumiem godziny w tej regule, sir.", voice)
+                return@launch
+            }
+            if (t == Auto.BATTERY) v = v.filter { it.isDigit() }.ifEmpty { "20" }
+            addRule(Rule(System.currentTimeMillis(), t, v, act, true), voice)
+        }
+    }
+
+    fun openHelmet() {
+        val i = Intent(this, HelmetActivity::class.java)
+        if (hud.weatherTemp != "--") i.putExtra("weather", hud.weatherTemp)
+        safeStart(i)
+    }
+
+    fun openTranslator() {
+        safeStart(Intent(this, TranslatorActivity::class.java))
+    }
+
+    private fun recordHistory(cmd: String) {
+        try {
+            Journal.add(this, "U", cmd)
+        } catch (_: Exception) {
+        }
+        val c = cmd.trim()
+        if (c.isEmpty() || c.length > 120) return
+        prefs.history = (prefs.history.filter { it != c } + c).takeLast(30)
+    }
+
+    private fun saveRules() {
+        prefs.rules = Auto.save(rules)
+    }
+
+    private fun fireTrigger(trigger: String, arg: String = "") {
+        for (r in rules) {
+            if (!r.enabled || r.trigger != trigger) continue
+            if ((trigger == Auto.BT_ON || trigger == Auto.BT_OFF) && r.value.isNotBlank() && !arg.contains(r.value, true)) continue
+            runRule(r)
+        }
+    }
+
+    private fun runRule(r: Rule) {
+        say("Automatyzacja: " + Auto.describe(r))
+        val steps = r.action.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        steps.forEachIndexed { k, a -> handler.postDelayed({ runCommand(a, false) }, 600L + k * 900L) }
+    }
+
+    private fun addRule(r: Rule, voice: Boolean) {
+        rules.add(r)
+        saveRules()
+        if ((r.trigger == Auto.BT_ON || r.trigger == Auto.BT_OFF) && Build.VERSION.SDK_INT >= 31 &&
+            !hasPerm(Manifest.permission.BLUETOOTH_CONNECT)
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BT)
+        }
+        say("Dodałem automatyzację: " + Auto.describe(r) + ".", voice)
+    }
+
+    fun showAutomations() {
+        val items = rules.map { (if (it.enabled) "●  " else "○  ") + Auto.describe(it) }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Automatyzacje (● aktywna)")
+            .setItems(items) { _, which -> ruleMenu(which) }
+            .setPositiveButton("Dodaj regułę") { _, _ -> addRuleWizard() }
+            .setNegativeButton("Zamknij", null)
+            .show()
+    }
+
+    private fun ruleMenu(index: Int) {
+        val r = rules.getOrNull(index) ?: return
+        val opts = arrayOf(if (r.enabled) "Wyłącz" else "Włącz", "Uruchom teraz (test)", "Usuń")
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(Auto.describe(r))
+            .setItems(opts) { _, w ->
+                when (w) {
+                    0 -> {
+                        r.enabled = !r.enabled
+                        saveRules()
+                        say(if (r.enabled) "Reguła włączona." else "Reguła wyłączona.")
+                    }
+                    1 -> runRule(r)
+                    2 -> {
+                        rules.remove(r)
+                        saveRules()
+                        say("Reguła usunięta.")
+                    }
+                }
+                handler.postDelayed({ showAutomations() }, 300)
+            }
+            .show()
+    }
+
+    private fun addRuleWizard() {
+        val names = Auto.TRIGGERS.map { it.second }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Kiedy?")
+            .setItems(names) { _, w ->
+                val trig = Auto.TRIGGERS[w].first
+                when (trig) {
+                    Auto.TIME -> askText("O której? (np. 23:00)", "23:00") { v ->
+                        val t = Auto.normTime(v)
+                        if (t == null) say("Nieprawidłowa godzina, sir.") else askAction(trig, t)
+                    }
+                    Auto.BATTERY -> askText("Przy ilu procentach?", "20") { v ->
+                        val n = v.filter { it.isDigit() }.toIntOrNull()
+                        if (n == null || n !in 1..99) say("Podaj liczbę od 1 do 99, sir.") else askAction(trig, n.toString())
+                    }
+                    else -> askAction(trig, "")
+                }
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
+    private fun askAction(trigger: String, value: String) {
+        askText(
+            "Co mam zrobić? Wpisz komendę, np.: graj · protokół dobranoc · tryb nocny on · latarka off · ogłoś Witaj w domu, sir",
+            ""
+        ) { a ->
+            if (a.isNotBlank()) addRule(Rule(System.currentTimeMillis(), trigger, value, a.trim(), true), false)
+        }
+    }
+
+    private fun askText(title: String, preset: String, done: (String) -> Unit) {
+        val et = EditText(this).apply {
+            setText(preset)
+            setTextColor(Holo.WHITE)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title)
+            .setView(et)
+            .setPositiveButton("OK") { _, _ -> done(et.text.toString()) }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
+    private fun onMinuteTick() {
+        val now = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        for (r in rules) {
+            if (r.enabled && r.trigger == Auto.TIME && r.value == now && once("rule:${r.id}:$day")) runRule(r)
+        }
+        if (now.endsWith("0")) loadEvents()
+        proactiveTick()
+    }
+
+    private fun once(key: String): Boolean {
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        val set = prefs.proDone.filter { it.startsWith(day) }.toMutableSet()
+        val k = "$day|$key"
+        if (k in set) return false
+        set.add(k)
+        prefs.proDone = set
+        return true
+    }
+
+    private fun proactiveTick() {
+        if (!prefs.proactive) return
+        val nowMs = System.currentTimeMillis()
+        for (e in events) {
+            if (e.allDay) continue
+            val mins = (e.begin - nowMs) / 60000L
+            for (lead in listOf(30L, 10L)) {
+                if (mins in (lead - 1)..lead && once("ev:${e.begin}:${e.title.hashCode()}:$lead")) {
+                    notifyOrSay("Za $lead minut: ${e.title}", "Za $lead minut: ${e.title}, sir.")
+                }
+            }
+        }
+        val cal = Calendar.getInstance()
+        val h = cal.get(Calendar.HOUR_OF_DAY)
+        val m = cal.get(Calendar.MINUTE)
+        if (h == 21 && m >= 30 && once("evening")) eveningReport(false)
+        val t = tomorrow
+        if (h == 19 && t != null && once("weatherwarn")) {
+            val w = weatherWarning()
+            if (w != null) notifyOrSay("Prognoza: $w", "Uwaga, sir: $w. Od ${t.min.roundToInt()} do ${t.max.roundToInt()} stopni.")
+        }
+    }
+
+    private fun eveningReport(manual: Boolean) {
+        val parts = ArrayList<String>()
+        parts.add("Raport dnia, sir.")
+        if (hud.steps != "--") parts.add("Kroki: ${hud.steps}.")
+        tomorrow?.let { parts.add("Jutro od ${it.min.roundToInt()} do ${it.max.roundToInt()} stopni, ${Weather.describe(it.code)}.") }
+        val first = events.firstOrNull { Cal.dayLabel(it.begin) == "JUTRO" }
+        if (first != null) parts.add("Pierwsze jutro: " + Cal.spoken(first) + ".")
+        if (hud.battery in 1..40 && !hud.charging) parts.add("Bateria ${hud.battery}%, podłącz telefon na noc.")
+        val msg = parts.joinToString(" ")
+        if (manual) say(msg, true) else notifyOrSay("Raport dnia", msg)
+    }
+
+    private fun notifyOrSay(title: String, speech: String) {
+        if (resumed) {
+            say(speech, true)
+        } else {
+            notifyUser(title, speech)
+        }
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        nm.createNotificationChannel(
+            android.app.NotificationChannel("jarvis", "J.A.R.V.I.S.", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+        )
+    }
+
+    private fun notifyUser(title: String, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) return
+        val pi = android.app.PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = android.app.Notification.Builder(this, "jarvis")
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("J.A.R.V.I.S.  ·  $title")
+            .setContentText(text)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(text))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        nm.notify((title.hashCode() and 0x7fffffff), n)
+    }
+
+    private fun updateWake() {
+        val ok = prefs.wakeWord && resumed && hud.charging && hasPerm(Manifest.permission.RECORD_AUDIO) &&
+            !(::conversation.isInitialized && conversation.active)
+        if (ok && !wake.active) {
+            wake.start()
+            hud.listening = true
+        } else if (!ok && wake.active) {
+            wake.stop()
+            hud.listening = false
+        } else if (!ok) {
+            hud.listening = false
+        }
+    }
+
+    fun toggleWake() {
+        if (!prefs.wakeWord && !hasPerm(Manifest.permission.RECORD_AUDIO)) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_PERMS)
+        }
+        prefs.wakeWord = !prefs.wakeWord
+        say(
+            if (prefs.wakeWord) "Nasłuch włączony. Gdy telefon się ładuje i HUD jest na ekranie, powiedz: Jarvis…" else "Nasłuch wyłączony.",
+            true
+        )
+        updateWake()
+    }
+
+    fun onWakeOnly() {
+        startConversation()
+    }
+
+    fun onWakeCommand(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        wake.stop()
+        voice.ping()
+        recordHistory(t)
+        if (prefs.conversation) conversation.arm()
+        runCommand(t, true)
+    }
+
+    // ---------- v8: categories, notes, protocols, tilt ----------
+
+    private fun categorize(pkg: String, appCat: Int): String {
+        val p = pkg.lowercase(Locale.ROOT)
+        fun any(vararg k: String) = k.any { p.contains(it) }
+        return when {
+            appCat == android.content.pm.ApplicationInfo.CATEGORY_GAME || any("game", "games", "supercell", "king.", "roblox", "mojang") -> "GRY"
+            appCat == android.content.pm.ApplicationInfo.CATEGORY_SOCIAL ||
+                any("whatsapp", "facebook", "instagram", "orca", "musically", "tiktok", "snapchat", "telegram", "discord",
+                    "twitter", "reddit", "linkedin", "securesms", "messaging", "messenger", "viber", "threads") -> "SPOŁECZNOŚCI"
+            appCat == android.content.pm.ApplicationInfo.CATEGORY_AUDIO || appCat == android.content.pm.ApplicationInfo.CATEGORY_VIDEO ||
+                appCat == android.content.pm.ApplicationInfo.CATEGORY_IMAGE ||
+                any("spotify", "youtube", "netflix", "camera", "gallery", "photos", "music", "tidal", "deezer", "twitch",
+                    "video", "player", "disney", "hbo", "primevideo", "soundcloud", "podcast") -> "MULTIMEDIA"
+            appCat == android.content.pm.ApplicationInfo.CATEGORY_MAPS ||
+                any("maps", "uber", "bolt", "booking", "jakdojade", "waze", "airbnb", "ryanair", "pkp", "flightradar") -> "PODRÓŻE"
+            appCat == android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY ||
+                any("office", "docs", "drive", "gmail", "outlook", "calendar", "notes", "keep", "teams", "slack", "zoom",
+                    "notion", "dropbox", "email", "bank", "pko", "mbank", "revolut", "ing.", "santander", "pekao", "millennium") -> "PRACA"
+            appCat == android.content.pm.ApplicationInfo.CATEGORY_NEWS ||
+                any("chrome", "browser", "firefox", "opera", "sbrowser", "duckduckgo", "brave", "edge", "news", "onet", "wp.pl", "interia") -> "INTERNET"
+            else -> "INNE"
+        }
+    }
+
+    private fun registerTilt() {
+        val sm = sensorManager ?: return
+        if (hud.lowPower) return
+        val s = sm.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        sm.registerListener(tiltListener, s, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    private fun updateNoteLine() {
+        hud.noteLine = prefs.notes.lastOrNull()?.substringAfter('|') ?: ""
+    }
+
+    private fun addNote(text: String, voice: Boolean) {
+        val t = text.trim().removePrefix("że ").trim()
+        if (t.isEmpty()) return
+        val stamp = SimpleDateFormat("d.MM HH:mm", pl).format(Date())
+        prefs.notes = (prefs.notes + "$stamp|$t").takeLast(50)
+        updateNoteLine()
+        say("Zanotowałem: $t", voice)
+    }
+
+    fun showNotes() {
+        val notes = prefs.notes.reversed()
+        if (notes.isEmpty()) {
+            say("Brak notatek. Powiedz np.: zanotuj kupić mleko.", true)
+            return
+        }
+        val items = notes.map { it.substringBefore('|') + "  ·  " + it.substringAfter('|') }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Notatki – stuknij, aby usunąć")
+            .setItems(items) { _, which ->
+                val target = notes[which]
+                prefs.notes = prefs.notes.filter { it != target }
+                updateNoteLine()
+                say("Usunąłem notatkę.")
+            }
+            .setNeutralButton("Usuń wszystkie") { _, _ ->
+                prefs.notes = emptyList()
+                updateNoteLine()
+                say("Notatki usunięte, sir.")
+            }
+            .setNegativeButton("Zamknij", null)
+            .show()
+    }
+
+    fun openScanner() {
+        safeStart(Intent(this, ScanActivity::class.java))
+    }
+
+    fun showProtocols() {
+        val names = arrayOf("Dobranoc", "Dzień dobry", "Impreza", "Skupienie")
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Protokoły J.A.R.V.I.S.")
+            .setItems(names) { _, which -> runProtocol(names[which], true) }
+            .setNegativeButton("Zamknij", null)
+            .show()
+    }
+
+    private fun setRinger(mode: Int) {
+        try {
+            (getSystemService(Context.AUDIO_SERVICE) as AudioManager).ringerMode = mode
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun strobe() {
+        val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = try {
+            cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+        } catch (_: Exception) {
+            null
+        } ?: return
+        var on = false
+        var n = 0
+        val r = object : Runnable {
+            override fun run() {
+                on = !on
+                try {
+                    cm.setTorchMode(id, on)
+                } catch (_: Exception) {
+                }
+                n++
+                if (n < 40) {
+                    handler.postDelayed(this, 150)
+                } else {
+                    try {
+                        cm.setTorchMode(id, false)
+                    } catch (_: Exception) {
+                    }
+                    torchOn = false
+                }
+            }
+        }
+        handler.post(r)
+    }
+
+    private fun runProtocol(name: String, voice: Boolean) {
+        val n = name.lowercase(Locale.ROOT).trim()
+        when {
+            n.startsWith("dobranoc") || n.startsWith("noc") || n.startsWith("sen") -> {
+                prefs.nightMode = "on"
+                hud.night = true
+                setRinger(AudioManager.RINGER_MODE_VIBRATE)
+                media(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                if (torchOn) toggleTorch(false, false)
+                var msg = "Protokół Dobranoc aktywny. Telefon wyciszony, HUD przygaszony."
+                val t = parseTime(n.substringAfter(' ', ""))
+                if (t != null) {
+                    safeStart(
+                        Intent(AlarmClock.ACTION_SET_ALARM)
+                            .putExtra(AlarmClock.EXTRA_HOUR, t.first)
+                            .putExtra(AlarmClock.EXTRA_MINUTES, t.second)
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, "J.A.R.V.I.S.")
+                            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    )
+                    msg += String.format(pl, " Budzik na %d:%02d.", t.first, t.second)
+                }
+                tomorrow?.let { msg += " Jutro od ${it.min.roundToInt()} do ${it.max.roundToInt()} stopni." }
+                val first = events.firstOrNull { Cal.dayLabel(it.begin) == "JUTRO" }
+                if (first != null) msg += " Pierwsze jutro: " + Cal.spoken(first) + "."
+                say("$msg Dobranoc, sir.", true)
+            }
+            n.startsWith("dzień dobry") || n.startsWith("dzien dobry") || n.startsWith("pobudka") || n.startsWith("rano") -> {
+                prefs.nightMode = "auto"
+                hud.night = isNight()
+                setRinger(AudioManager.RINGER_MODE_NORMAL)
+                var msg = "Dzień dobry, sir. Systemy w pełnej gotowości."
+                if (hud.weatherTemp != "--") msg += " ${prefs.city}: ${hud.weatherTemp}, ${hud.weatherDesc}."
+                msg += " Moc reaktora ${hud.battery}%."
+                val today = events.filter { Cal.dayLabel(it.begin) == "DZIŚ" }
+                if (today.isNotEmpty()) msg += " Dziś: " + today.take(3).joinToString("; ") { Cal.spoken(it) } + "."
+                say(msg, true)
+            }
+            n.startsWith("impreza") || n.startsWith("party") -> {
+                setRinger(AudioManager.RINGER_MODE_NORMAL)
+                media(KeyEvent.KEYCODE_MEDIA_PLAY)
+                strobe()
+                say("Protokół Impreza. Muzyka i światła, sir!", true)
+            }
+            n.startsWith("skupienie") || n.startsWith("focus") || n.startsWith("praca") -> {
+                setRinger(AudioManager.RINGER_MODE_VIBRATE)
+                media(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                safeStart(
+                    Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, 25 * 60)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "Koniec skupienia")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                )
+                say("Protokół Skupienie. Telefon wyciszony na 25 minut. Do dzieła, sir.", true)
+            }
+            else -> say("Dostępne protokoły: dobranoc, dzień dobry, impreza, skupienie.", voice)
+        }
+    }
+
+    private fun loadHistory() {
+        try {
+            val arr = org.json.JSONArray(prefs.chat.ifEmpty { "[]" })
+            history.clear()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                history.add(Turn(o.getString("u"), o.getString("r")))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun saveHistory() {
+        val arr = org.json.JSONArray()
+        for (t in history.takeLast(10)) arr.put(org.json.JSONObject().put("u", t.user).put("r", t.reply))
+        prefs.chat = arr.toString()
+    }
+
+    private fun parseTime(s: String): Pair<Int, Int>? {
+        val m = Regex("(\\d{1,2})(?:[:. ](\\d{2}))?").find(s) ?: return null
+        val h = m.groupValues[1].toInt()
+        val min = m.groupValues[2].toIntOrNull() ?: 0
+        if (h > 23 || min > 59) return null
+        return Pair(h, min)
+    }
+
+    private fun tryReminder(low: String, cmd: String, voice: Boolean): Boolean {
+        if (!low.startsWith("przypomnij")) return false
+        val inMatch = Regex("za (\\d+)\\s*(godz\\w*|h|min\\w*|m)\\b\\s*(.*)").find(low)
+        if (inMatch != null) {
+            val n = inMatch.groupValues[1].toInt()
+            val secs = if (inMatch.groupValues[2].startsWith("g") || inMatch.groupValues[2] == "h") n * 3600 else n * 60
+            val what = cmd.substring(cmd.length - inMatch.groupValues[3].length).trim().removePrefix("o ").removePrefix("że ").ifEmpty { "Przypomnienie" }
+            val i = Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, what)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            if (safeStart(i)) say("Przypomnę za ${durationText(secs)}: $what", voice)
+            return true
+        }
+        val atMatch = Regex("o (\\d{1,2}(?:[:. ]\\d{2})?)\\s*(.*)").find(low)
+        val t = atMatch?.let { parseTime(it.groupValues[1]) }
+        if (atMatch == null || t == null) {
+            say("Kiedy przypomnieć, sir? Np. przypomnij mi o 18:00 kupić mleko albo przypomnij za 20 min wyjąć pizzę.", voice)
+            return true
+        }
+        val what = cmd.substring(cmd.length - atMatch.groupValues[2].length).trim().removePrefix("że ").removePrefix("o ").ifEmpty { "Przypomnienie" }
+        val i = Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, t.first)
+            .putExtra(AlarmClock.EXTRA_MINUTES, t.second)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, what)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        if (safeStart(i)) say(String.format(pl, "Przypomnę o %d:%02d: %s", t.first, t.second, what), voice)
+        return true
+    }
+
+    private fun tryEvent(low: String, cmd: String, voice: Boolean): Boolean {
+        val isEvent = low.startsWith("wydarzenie") || low.startsWith("dodaj do kalendarza") || low.startsWith("dodaj na ") || low.startsWith("zaplanuj")
+        if (!isEvent) return false
+        val cal = java.util.Calendar.getInstance()
+        var rest = cmd.substringAfter(' ', "").trim()
+        if (low.startsWith("dodaj do kalendarza")) rest = cmd.substringAfter("kalendarza", "").trim()
+        if (low.startsWith("dodaj na ")) rest = cmd.substringAfter("na ", "").trim()
+        val rl = rest.lowercase(Locale.ROOT)
+        when {
+            rl.startsWith("dziś") || rl.startsWith("dzis") -> rest = rest.substringAfter(' ', "")
+            rl.startsWith("jutro") -> {
+                cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                rest = rest.substringAfter(' ', "")
+            }
+            rl.startsWith("pojutrze") -> {
+                cal.add(java.util.Calendar.DAY_OF_YEAR, 2)
+                rest = rest.substringAfter(' ', "")
+            }
+            Regex("^\\d{4}-\\d{2}-\\d{2}").containsMatchIn(rl) -> {
+                val p = rl.substring(0, 10).split("-")
+                cal.set(p[0].toInt(), p[1].toInt() - 1, p[2].toInt())
+                rest = rest.substring(10).trim()
+            }
+        }
+        val tm = Regex("^(o\\s*)?(\\d{1,2}(?:[:.]\\d{2})?)\\s*").find(rest.trim())
+        val time = tm?.let { parseTime(it.groupValues[2]) }
+        var title = if (tm != null) rest.trim().substring(tm.value.length) else rest.trim()
+        title = title.removePrefix("- ").trim().ifEmpty { "Wydarzenie" }
+        val allDay = time == null
+        if (time != null) {
+            cal.set(java.util.Calendar.HOUR_OF_DAY, time.first)
+            cal.set(java.util.Calendar.MINUTE, time.second)
+        }
+        val begin = cal.timeInMillis
+        val i = Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
+            .putExtra(android.provider.CalendarContract.Events.TITLE, title)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, begin + 3600_000L)
+            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, allDay)
+        if (safeStart(i)) say("Dodaję do kalendarza: $title. Zatwierdź zapis, sir.", voice)
+        return true
+    }
+
+    fun cycleAiMode() {
+        prefs.aiMode = when (prefs.aiMode) {
+            "auto" -> "nano"
+            "nano" -> "cloud"
+            "cloud" -> "off"
+            else -> "auto"
+        }
+    }
+
+    private val hideToastRunnable = Runnable { hideToast() }
+
+    private fun hideToast() {
+        handler.removeCallbacks(hideToastRunnable)
+        output.animate().alpha(0f).translationY(dp(8).toFloat()).setDuration(250).withEndAction {
+            output.visibility = View.INVISIBLE
+        }.start()
+    }
+
+    fun say(msg: String, speak: Boolean = false) {
+        output.text = msg
+        output.animate().cancel()
+        if (output.visibility != View.VISIBLE) {
+            output.alpha = 0f
+            output.translationY = dp(8).toFloat()
+            output.visibility = View.VISIBLE
+        }
+        output.animate().alpha(1f).translationY(0f).setDuration(200).start()
+        handler.removeCallbacks(hideToastRunnable)
+        handler.postDelayed(hideToastRunnable, (4000L + msg.length * 45L).coerceAtMost(12000L))
+        if (speak && prefs.voiceReplies) {
+            hud.voiceState = 2
+            voice.speak(msg)
+        }
+    }
+
+    private fun startVoice() {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pl-PL")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Słucham, sir.")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_VOICE)
+        } catch (_: Exception) {
+            say("Rozpoznawanie mowy jest niedostępne. Zainstaluj aplikację Google.")
+        }
+    }
+
+    private fun webSearch(q: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q))
+            hideKeyboard(input)
+        } catch (_: Exception) {
+            safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))))
+        }
+    }
+
+    // ---------- system ----------
+
+    fun safeStart(i: Intent): Boolean {
+        return try {
+            startActivity(i)
+            true
+        } catch (_: Exception) {
+            say("Nie mogę tego uruchomić, sir.")
+            false
+        }
+    }
+
+    fun openWifi() {
+        safeStart(if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_WIFI) else Intent(Settings.ACTION_WIFI_SETTINGS))
+    }
+
+    fun toggleTorch(state: Boolean?, voice: Boolean) {
+        try {
+            val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = cm.cameraIdList.firstOrNull {
+                cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (id == null) {
+                say("Brak latarki, sir.", voice)
+                return
+            }
+            torchOn = state ?: !torchOn
+            cm.setTorchMode(id, torchOn)
+            say(if (torchOn) "Latarka włączona." else "Latarka wyłączona.", voice)
+        } catch (_: Exception) {
+            say("Latarka jest teraz niedostępna, sir.", voice)
+        }
+    }
+
+    fun cycleSound() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            am.ringerMode = if (am.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                AudioManager.RINGER_MODE_VIBRATE
+            } else {
+                AudioManager.RINGER_MODE_NORMAL
+            }
+        } catch (_: Exception) {
+            say("Nie mogę zmienić trybu dźwięku, sir.")
+        }
+    }
+
+    fun soundModeLabel(): String {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return when (am.ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> "DZWONEK"
+            AudioManager.RINGER_MODE_VIBRATE -> "WIBRACJE"
+            else -> "CISZA"
+        }
+    }
+
+    fun openSystemShade() {
+        try {
+            val sb = getSystemService("statusbar")
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb)
+        } catch (_: Exception) {
+            say("Przesuń palcem od samej góry ekranu, aby otworzyć panel systemowy.")
+        }
+    }
+
+    fun networkLabel(): String {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "OFFLINE"
+        return when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WI-FI"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "MOBILNE"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "KABEL"
+            else -> "INNA"
+        }
+    }
+
+    private fun updateNetwork() {
+        val n = networkLabel()
+        hud.notifCount = n
+        hud.notifSub = if (n == "OFFLINE") "brak połączenia" else "połączono"
+    }
+
+    private fun requestLockAdmin() {
+        val comp = ComponentName(this, AdminReceiver::class.java)
+        val i = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, comp)
+            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stark HUD będzie mógł tylko blokować ekran podwójnym stuknięciem.")
+        say("Zatwierdź uprawnienie. Odinstalowanie wymaga potem jego wyłączenia.")
+        safeStart(i)
+    }
+
+    private fun registerSteps() {
+        if (Build.VERSION.SDK_INT >= 29 &&
+            checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            hud.steps = "--"
+            hud.stepsSub = "stuknij: zgoda"
+            return
+        }
+        val sm = sensorManager ?: return
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        if (sensor == null) {
+            hud.stepsSub = "brak czujnika"
+            return
+        }
+        sm.registerListener(stepListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun weatherLine(): String {
+        return if (hud.weatherTemp == "--") "Pobieram dane pogodowe, sir."
+        else "${prefs.city}: ${hud.weatherTemp}, ${hud.weatherDesc}, sir."
+    }
+
+    private fun refreshWeather(force: Boolean) {
+        if (!force && System.currentTimeMillis() - lastWeather < 30 * 60_000L) return
+        lastWeather = System.currentTimeMillis()
+        val lat = prefs.lat.toDouble()
+        val lon = prefs.lon.toDouble()
+        Thread {
+            try {
+                val (temp, code) = Weather.current(lat, lon)
+                val days = try {
+                    Weather.forecast(lat, lon)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                runOnUiThread {
+                    hud.weatherTemp = "${temp.roundToInt()}°C"
+                    tomorrow = days.getOrNull(1)
+                    val warn = weatherWarning()
+                    hud.weatherDesc = if (warn != null) warn else Weather.describe(code)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    hud.weatherDesc = "brak sieci"
+                    lastWeather = 0L
+                }
+            }
+        }.start()
+    }
+
+    private fun setCity(name: String) {
+        say("Szukam miasta $name...")
+        Thread {
+            val g = try {
+                Weather.geocode(name)
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (g == null) {
+                    say("Nie znalazłem miasta $name, sir.")
+                } else {
+                    prefs.city = g.first
+                    prefs.lat = g.second.toFloat()
+                    prefs.lon = g.third.toFloat()
+                    refreshWeather(true)
+                    say("Ustawiłem miasto: ${g.first}.")
+                }
+            }
+        }.start()
+    }
+
+    private fun updateStats() {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mi)
+        hud.ramTotal = mi.totalMem / 1e9f
+        hud.ramUsed = (mi.totalMem - mi.availMem) / 1e9f
+        try {
+            val fs = StatFs(Environment.getDataDirectory().path)
+            hud.diskTotal = fs.totalBytes / 1e9f
+            hud.diskUsed = (fs.totalBytes - fs.availableBytes) / 1e9f
+        } catch (_: Exception) {
+        }
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        hud.lowPower = pm.isPowerSaveMode || (hud.battery in 1..15 && !hud.charging)
+        updateNetwork()
+        hud.night = isNight()
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        musicState.text = if (audio.isMusicActive) "MUZYKA  ·  GRA" else "MUZYKA  ·  PAUZA"
+        musicState.setTextColor(if (audio.isMusicActive) Holo.CYAN else Holo.SOFT)
+        if (shade.isShown) shade.refresh()
+    }
+
+    private fun askForHomeRole() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val rm = getSystemService(RoleManager::class.java) ?: return
+        if (rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_HOME)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun hideKeyboard(v: View) {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(v.windowToken, 0)
+        v.clearFocus()
+    }
+}

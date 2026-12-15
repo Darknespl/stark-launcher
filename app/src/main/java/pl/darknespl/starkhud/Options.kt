@@ -1,0 +1,178 @@
+package pl.darknespl.starkhud
+
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+
+class Options(private val a: MainActivity, private val host: FrameLayout) {
+
+    private val list: LinearLayout
+
+    val isShown: Boolean
+        get() = host.visibility == View.VISIBLE
+
+    init {
+        host.isClickable = true
+        host.setBackgroundColor(Holo.PANEL)
+        val scroll = ScrollView(a).apply { isFillViewport = true }
+        val root = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(a.dp(18), a.dp(20), a.dp(18), a.dp(24))
+        }
+        scroll.addView(root, ViewGroup.LayoutParams(Holo.MATCH, Holo.WRAP))
+
+        val head = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(Holo.label(a, "USTAWIENIA", 22f, Holo.WHITE, Fonts.display), LinearLayout.LayoutParams(0, Holo.WRAP, 1f))
+        head.addView(Holo.label(a, "[ X ]", 16f).apply {
+            setPadding(a.dp(10), a.dp(8), a.dp(4), a.dp(8))
+            setOnClickListener { hide() }
+        })
+        root.addView(head)
+        root.addView(Holo.label(a, "J.A.R.V.I.S.  //  KONFIGURACJA SYSTEMU", 11f, Holo.SOFT).apply {
+            letterSpacing = 0.12f
+            setPadding(0, a.dp(2), 0, a.dp(10))
+        })
+
+        list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(list, LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP))
+        host.addView(scroll, FrameLayout.LayoutParams(Holo.MATCH, Holo.MATCH))
+    }
+
+    private fun section(title: String) {
+        list.addView(Holo.label(a, "// $title", 11f, Holo.SOFT).apply {
+            letterSpacing = 0.15f
+            setPadding(a.dp(2), a.dp(18), 0, a.dp(6))
+        })
+    }
+
+    private fun row(title: String, value: String, action: () -> Unit) {
+        val r = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Holo.frame(a, 0x0C)
+            setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12))
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                action()
+                refresh()
+            }
+        }
+        r.addView(Holo.label(a, title, 15f, Holo.WHITE), LinearLayout.LayoutParams(0, Holo.WRAP, 1f))
+        r.addView(Holo.label(a, value, 13f, Holo.CYAN, Fonts.mono))
+        val lp = LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP).apply { bottomMargin = a.dp(6) }
+        list.addView(r, lp)
+    }
+
+    private fun onOff(b: Boolean) = if (b) "WŁ." else "WYŁ."
+
+    fun refresh() {
+        list.removeAllViews()
+        val p = a.prefs
+
+        section("WYGLĄD")
+        row("Motyw zbroi", Holo.theme.name) { a.nextTheme() }
+        row("Ukryj pasek stanu", onOff(p.hideStatusBar)) {
+            p.hideStatusBar = !p.hideStatusBar
+            a.applyStatusBar(p.hideStatusBar)
+        }
+        row("Tryb nocny", when (p.nightMode) { "on" -> "WŁ."; "off" -> "WYŁ."; else -> "AUTO" }) { a.cycleNight() }
+        row("Edytuj orbitę", "›") {
+            hide()
+            a.openDrawerForOrbit()
+        }
+        row("Tapeta ekranu blokady", "USTAW ›") { a.setLockWallpaper() }
+
+        section("GŁOS")
+        row("Głos J.A.R.V.I.S.", a.voice.currentVoiceName()) { a.say(a.voice.nextVoice(), true) }
+        row("Efekt AI (pogłos)", onOff(p.voiceFx)) {
+            p.voiceFx = !p.voiceFx
+            a.say("Test efektu, sir.", true)
+        }
+        row("Sygnał przed odpowiedzią", onOff(p.ping)) { p.ping = !p.ping }
+        row("Odpowiedzi głosowe", onOff(p.voiceReplies)) { p.voiceReplies = !p.voiceReplies }
+        row("Dźwięk startu", onOff(p.sounds)) { p.sounds = !p.sounds }
+        row("Rozmowa ciągła (bez dotykania)", onOff(p.conversation)) { p.conversation = !p.conversation }
+        row("Głos z chmury (Gemini)", if (p.geminiKey.isEmpty()) "WYMAGA KLUCZA" else onOff(p.cloudVoice)) {
+            if (p.geminiKey.isEmpty()) a.askGeminiKey() else {
+                p.cloudVoice = !p.cloudVoice
+                a.say(if (p.cloudVoice) "Przełączam na głos z chmury, sir." else "Wracam do głosu lokalnego, sir.", true)
+            }
+        }
+        row("Barwa głosu z chmury", p.ttsVoice.uppercase()) {
+            val v = GeminiTts.VOICES
+            p.ttsVoice = v[(v.indexOf(p.ttsVoice) + 1).mod(v.size)]
+            a.say("Tak brzmię teraz, sir.", true)
+        }
+
+        section("SZTUCZNA INTELIGENCJA")
+        row("Silnik AI", when (p.aiMode) { "nano" -> "NANO"; "cloud" -> "CHMURA"; "off" -> "WYŁ."; else -> "AUTO" }) { a.cycleAiMode() }
+        row("Gemini Nano (w telefonie)", "SPRAWDŹ ›") { a.setupNano() }
+        row("Klucz Gemini (chmura, darmowy)", if (p.geminiKey.isEmpty()) "BRAK ›" else "USTAWIONY ›") { a.askGeminiKey() }
+        row("Pamięć J.A.R.V.I.S.", "${p.memory.size} faktów ›") { a.showMemory() }
+        row("Pamięć długoterminowa (dziennik)", "${Journal.size(a)} wpisów ›") { a.showJournal() }
+        row("Pasek Starka w całym telefonie (eksperyment)", if (AgentService.instance == null) "WYMAGA AGENTA ›" else onOff(p.globalBar)) {
+            if (AgentService.instance == null) a.agentSetup() else {
+                p.globalBar = !p.globalBar
+                AgentService.instance?.starkBar?.evaluate()
+            }
+        }
+        row("Agent w innych aplikacjach", if (AgentService.instance != null) "AKTYWNY" else "WŁĄCZ ›") {
+            if (AgentService.instance != null) a.startAgent("", false) else a.agentSetup()
+        }
+
+        section("AUTOMATYZACJE I ASYSTENT")
+        row("Automatyzacje", "${a.activeRules()} aktywnych ›") {
+            hide()
+            a.showAutomations()
+        }
+        row("Proaktywny J.A.R.V.I.S.", onOff(p.proactive)) { p.proactive = !p.proactive }
+        row("Nasłuch „Jarvis” (przy ładowaniu)", onOff(p.wakeWord)) { a.toggleWake() }
+
+        section("DANE")
+        row("Miasto pogody", p.city) { a.askCity() }
+        row("Uprawnienia", "NADAJ ›") { a.requestAllPermissions() }
+        row("Blokada podwójnym stuknięciem", "›") { a.requestLockAdminPublic() }
+
+        section("SYSTEM")
+        row("Zapisz kopię ustawień", "EKSPORT ›") { a.exportBackup() }
+        row("Wczytaj kopię ustawień", "IMPORT ›") { a.importBackup() }
+        row("Przewodnik konfiguracji", "START ›") {
+            hide()
+            a.startOnboarding()
+        }
+        row("Aktualizacje", "SPRAWDŹ ›") { a.checkUpdatesPublic() }
+        row("Raport z warsztatu (co nowego)", "›") {
+            hide()
+            Workshop.showChanges(a)
+        }
+        row("Stan zbroi (diagnostyka)", "›") {
+            hide()
+            a.showDiagnostics()
+        }
+        row("Wersja", Workshop.mark(a)) {}
+    }
+
+    fun show() {
+        refresh()
+        host.visibility = View.VISIBLE
+        host.alpha = 0f
+        host.translationY = 0f
+        host.pivotX = host.width / 2f
+        host.pivotY = host.height / 2f
+        host.scaleX = 0.92f
+        host.scaleY = 0.05f
+        host.animate().alpha(1f).scaleX(1f).scaleY(1f)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
+            .setDuration(300).start()
+    }
+
+    fun hide() {
+        host.visibility = View.GONE
+    }
+}
