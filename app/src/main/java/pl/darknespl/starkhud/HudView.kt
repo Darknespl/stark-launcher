@@ -53,7 +53,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val barDst = android.graphics.RectF()
     private val nowDate = Date()
-    private var barFilterAlpha = -1
+    private var barFilterAlpha = -1f
     private var barFilter: android.graphics.PorterDuffColorFilter? = null
     var charging = false
     var ramUsed = 0f
