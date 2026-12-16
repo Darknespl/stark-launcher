@@ -76,6 +76,10 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         val p = a.prefs
 
         section("WYGLĄD")
+        row("Tryb pełnego HUD-a", onOff(p.fullHud)) { a.setFullHud(!p.fullHud, true) }
+        row("Gesty krawędziowe w aplikacjach", if (AgentService.instance == null) "WYMAGA AGENTA ›" else onOff(p.edgeGestures)) {
+            if (AgentService.instance == null) a.agentSetup() else a.setEdgeGestures(!p.edgeGestures)
+        }
         row("Motyw zbroi", Holo.theme.name) { a.nextTheme() }
         row("Ukryj pasek stanu", onOff(p.hideStatusBar)) {
             p.hideStatusBar = !p.hideStatusBar
@@ -128,6 +132,14 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
 
         section("AUTOMATYZACJE I ASYSTENT")
         row("Tarcza antyoszustwowa (SMS i linki)", onOff(p.scamShield)) { p.scamShield = !p.scamShield }
+        row("Ekran tarczy i historia prób", "OTWÓRZ ›") {
+            hide()
+            a.openShieldPanel()
+        }
+        row("Moje protokoły głosowe", "${a.customProtocols().size} ›") {
+            hide()
+            a.openProtocolsPanel()
+        }
         row("Poranny briefing", onOff(p.morningBriefing)) { p.morningBriefing = !p.morningBriefing }
         row("Automatyzacje", "${a.activeRules()} aktywnych ›") {
             hide()
@@ -138,10 +150,15 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
 
         section("DANE")
         row("Miasto pogody", p.city) { a.askCity() }
-        row("Uprawnienia", "NADAJ ›") { a.requestAllPermissions() }
+        row("Uprawnienia krok po kroku", "OTWÓRZ ›") {
+            hide()
+            a.openPermissionsPanel()
+        }
         row("Blokada podwójnym stuknięciem", "›") { a.requestLockAdminPublic() }
 
         section("SYSTEM")
+        row("Automatyczne kopie ustawień", onOff(p.autoBackup)) { a.setAutoBackup(!p.autoBackup) }
+        row("Ostatnia automatyczna kopia", a.autoBackupLabel()) { a.restoreAutoBackup() }
         row("Zapisz kopię ustawień", "EKSPORT ›") { a.exportBackup() }
         row("Wczytaj kopię ustawień", "IMPORT ›") { a.importBackup() }
         row("Przewodnik konfiguracji", "START ›") {
@@ -172,9 +189,11 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         host.animate().alpha(1f).scaleX(1f).scaleY(1f)
             .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
             .setDuration(300).start()
+        a.onPanelVisibilityChanged()
     }
 
     fun hide() {
         host.visibility = View.GONE
+        a.onPanelVisibilityChanged()
     }
 }

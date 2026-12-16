@@ -155,11 +155,13 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
             .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
             .setDuration(280).start()
         list.setSelection(0)
+        a.onPanelVisibilityChanged()
     }
 
     fun hide() {
         a.hideKeyboard(search)
         host.visibility = View.GONE
+        a.onPanelVisibilityChanged()
     }
 
     private fun buildChips(apps: List<AppEntry>) {

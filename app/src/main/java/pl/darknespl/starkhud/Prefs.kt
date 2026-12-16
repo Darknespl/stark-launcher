@@ -171,7 +171,9 @@ class Prefs(ctx: Context) {
     fun exportJson(): String {
         val root = org.json.JSONObject()
         for ((k, v) in p.all) {
-            if (k == "geminiKey" || k == "geminiKeyEnc" || k == "crash") continue
+            // Secrets, crash traces and anti-scam history never leave the app
+            // through manual export or automatic settings backups.
+            if (k == "geminiKey" || k == "geminiKeyEnc" || k == "crash" || k == "scamHistory") continue
             val o = org.json.JSONObject()
             when (v) {
                 is String -> { o.put("t", "s"); o.put("v", v) }
@@ -193,8 +195,8 @@ class Prefs(ctx: Context) {
         val keys = root.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            // Never import secrets or crash data from a settings file.
-            if (k == "crash" || k == "geminiKey" || k == "geminiKeyEnc") continue
+            // Never import secrets, crash data or anti-scam history from a settings file.
+            if (k == "crash" || k == "geminiKey" || k == "geminiKeyEnc" || k == "scamHistory") continue
             val o = root.getJSONObject(k)
             when (o.getString("t")) {
                 "s" -> e.putString(k, o.getString("v"))
@@ -234,4 +236,38 @@ class Prefs(ctx: Context) {
     var globalBar: Boolean
         get() = p.getBoolean("globalBar", true)
         set(v) = p.edit().putBoolean("globalBar", v).apply()
+
+    /** Full-screen Stark interface: immersive launcher, own bars/panels and overlays. */
+    var fullHud: Boolean
+        get() = p.getBoolean("fullHud", false)
+        set(v) = p.edit().putBoolean("fullHud", v).apply()
+
+    /** True after the user confirmed the first full-HUD activation. */
+    var fullHudConfirmed: Boolean
+        get() = p.getBoolean("fullHudConfirmed", false)
+        set(v) = p.edit().putBoolean("fullHudConfirmed", v).apply()
+
+    /** Optional inward edge swipes over other apps (needs the agent service). */
+    var edgeGestures: Boolean
+        get() = p.getBoolean("edgeGestures", false)
+        set(v) = p.edit().putBoolean("edgeGestures", v).apply()
+
+    /** Privacy-limited, redacted anti-scam history; excluded from backups. */
+    var scamHistory: String
+        get() = p.getString("scamHistory", "") ?: ""
+        set(v) = p.edit().putString("scamHistory", v).apply()
+
+    /** Serialized user-defined voice protocols (see PackageLogic). */
+    var customProtocols: String
+        get() = p.getString("customProtocols", "") ?: ""
+        set(v) = p.edit().putString("customProtocols", v).apply()
+
+    /** Daily automatic settings backup in app-private storage. */
+    var autoBackup: Boolean
+        get() = p.getBoolean("autoBackup", true)
+        set(v) = p.edit().putBoolean("autoBackup", v).apply()
+
+    var lastAutoBackup: Long
+        get() = p.getLong("lastAutoBackup", 0L)
+        set(v) = p.edit().putLong("lastAutoBackup", v).apply()
 }

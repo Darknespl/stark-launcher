@@ -81,18 +81,52 @@ object Holo {
 }
 
 fun android.app.Activity.applyStatusBar(hide: Boolean) {
+    applySystemBars(fullHud = false, hideStatusBar = hide)
+}
+
+/**
+ * Full-HUD mode hides both system bars inside Stark HUD. A swipe from an edge
+ * still reveals them transiently, which is the built-in escape route back to
+ * Android. Outside full-HUD mode only the previous status-bar preference applies.
+ */
+fun android.app.Activity.applySystemBars(fullHud: Boolean, hideStatusBar: Boolean) {
     if (android.os.Build.VERSION.SDK_INT >= 30) {
         val c = window.insetsController ?: return
-        if (hide) {
-            c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            c.hide(android.view.WindowInsets.Type.statusBars())
-        } else {
-            c.show(android.view.WindowInsets.Type.statusBars())
+        c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        when {
+            fullHud -> c.hide(
+                android.view.WindowInsets.Type.statusBars() or
+                    android.view.WindowInsets.Type.navigationBars()
+            )
+            hideStatusBar -> {
+                c.hide(android.view.WindowInsets.Type.statusBars())
+                c.show(android.view.WindowInsets.Type.navigationBars())
+            }
+            else -> c.show(
+                android.view.WindowInsets.Type.statusBars() or
+                    android.view.WindowInsets.Type.navigationBars()
+            )
         }
     } else {
         @Suppress("DEPRECATION")
-        if (hide) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        val flags = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = when {
+            fullHud -> flags or
+                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            hideStatusBar -> flags or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+            else -> android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        }
+        @Suppress("DEPRECATION")
+        if (fullHud || hideStatusBar) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        }
     }
 }
 

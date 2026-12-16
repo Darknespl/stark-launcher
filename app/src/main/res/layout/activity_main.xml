@@ -182,4 +182,25 @@
         android:layout_height="match_parent"
         android:fitsSystemWindows="true"
         android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/shieldHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/permissionsHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/protocolsHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
 </FrameLayout>

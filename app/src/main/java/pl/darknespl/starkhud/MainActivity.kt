@@ -100,6 +100,9 @@ class MainActivity : Activity(), HudView.Listener {
     private lateinit var output: TextView
     private lateinit var drawer: Drawer
     private lateinit var shade: Shade
+    private lateinit var shieldPanel: ShieldPanel
+    private lateinit var permissionsPanel: PermissionsPanel
+    private lateinit var protocolsPanel: ProtocolsPanel
     private lateinit var suggestScroll: HorizontalScrollView
     private lateinit var suggestRow: LinearLayout
     private lateinit var musicState: TextView
@@ -298,6 +301,9 @@ class MainActivity : Activity(), HudView.Listener {
         output = findViewById(R.id.output)
         drawer = Drawer(this, findViewById(R.id.drawerHost))
         shade = Shade(this, findViewById(R.id.shadeHost))
+        shieldPanel = ShieldPanel(this, findViewById(R.id.shieldHost))
+        permissionsPanel = PermissionsPanel(this, findViewById(R.id.permissionsHost))
+        protocolsPanel = ProtocolsPanel(this, findViewById(R.id.protocolsHost))
         options = Options(this, findViewById(R.id.optionsHost))
         voice = Voice(this, prefs)
         conversation = Conversation(this)
@@ -305,9 +311,14 @@ class MainActivity : Activity(), HudView.Listener {
         NotifService.listen(notifListener)
         hud.listener = this
         hud.markLabel = Workshop.mark(this)
+        hud.fullHud = prefs.fullHud
         hud.setOnApplyWindowInsetsListener { _, insets ->
-            @Suppress("DEPRECATION")
-            hud.topInset = insets.systemWindowInsetTop.toFloat()
+            hud.topInset = if (Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.systemBars()).top.toFloat()
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetTop.toFloat()
+            }
             insets
         }
         output.typeface = Fonts.label
@@ -397,13 +408,20 @@ class MainActivity : Activity(), HudView.Listener {
             handler.postDelayed({ checkCrashReport() }, 3000)
             handler.postDelayed({ checkWhatsNew() }, 3400)
         }
+        handleOpenPanelIntent(intent)
+        maybeAutoBackup()
     }
 
     override fun onResume() {
         super.onResume()
         updateNotifBar()
         resumed = true
-        applyStatusBar(prefs.hideStatusBar)
+        hud.fullHud = prefs.fullHud
+        applySystemBars(prefs.fullHud, prefs.hideStatusBar)
+        onPanelVisibilityChanged()
+        if (::permissionsPanel.isInitialized && permissionsPanel.isShown) permissionsPanel.refresh()
+        if (::shieldPanel.isInitialized && shieldPanel.isShown) shieldPanel.refresh()
+        maybeAutoBackup()
         handler.post(statsTick)
         if (screenWasOff) {
             hud.boot()
@@ -421,9 +439,15 @@ class MainActivity : Activity(), HudView.Listener {
         updateWake()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::prefs.isInitialized) applySystemBars(prefs.fullHud, prefs.hideStatusBar)
+    }
+
     override fun onPause() {
         super.onPause()
         resumed = false
+        if (::hud.isInitialized) hud.animationPaused = true
         wake.stop()
         if (::conversation.isInitialized) conversation.stop()
         handler.removeCallbacks(statsTick)
@@ -454,11 +478,10 @@ class MainActivity : Activity(), HudView.Listener {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        if (drawer.isShown) drawer.hide()
-        if (shade.isShown) shade.hide()
-        if (options.isShown) options.hide()
+        hideAllPanels()
         hideKeyboard(input)
         input.setText("")
+        handleOpenPanelIntent(intent)
         val ask = intent?.getStringExtra("jarvis_ask")
         if (!ask.isNullOrBlank()) {
             intent?.removeExtra("jarvis_ask")
@@ -469,6 +492,9 @@ class MainActivity : Activity(), HudView.Listener {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            protocolsPanel.isShown -> protocolsPanel.hide()
+            permissionsPanel.isShown -> permissionsPanel.hide()
+            shieldPanel.isShown -> shieldPanel.hide()
             options.isShown -> options.hide()
             shade.isShown -> shade.hide()
             drawer.isShown -> drawer.hide()
@@ -489,6 +515,7 @@ class MainActivity : Activity(), HudView.Listener {
             val uri = data?.data ?: return
             try {
                 val json = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: return
+                SettingsBackup.maybeCreate(this, prefs, force = true)
                 prefs.importJson(json)
                 say("Kopia wczytana. Restartuję systemy, sir.", true)
                 handler.postDelayed({ recreate() }, 1200)
@@ -501,6 +528,7 @@ class MainActivity : Activity(), HudView.Listener {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (::permissionsPanel.isInitialized && permissionsPanel.isShown) permissionsPanel.refresh()
         if (requestCode == REQ_STEPS || requestCode == REQ_PERMS || requestCode == REQ_ONBOARD) {
             registerSteps()
             loadEvents()
@@ -540,6 +568,156 @@ class MainActivity : Activity(), HudView.Listener {
 
     override fun onFavorite(index: Int) {
         favApps.getOrNull(index)?.let { launch(it) }
+    }
+
+    override fun onFavoriteLong(index: Int) {
+        favApps.getOrNull(index)?.let { showAppMenu(it) }
+    }
+
+    override fun onEdgeSwipe(panel: String) {
+        when (panel) {
+            "drawer" -> drawer.show()
+            "shade" -> shade.show()
+        }
+    }
+
+    fun onPanelVisibilityChanged() {
+        if (!::hud.isInitialized) return
+        val panelOpen = (::drawer.isInitialized && drawer.isShown) ||
+            (::shade.isInitialized && shade.isShown) ||
+            (::options.isInitialized && options.isShown) ||
+            (::shieldPanel.isInitialized && shieldPanel.isShown) ||
+            (::permissionsPanel.isInitialized && permissionsPanel.isShown) ||
+            (::protocolsPanel.isInitialized && protocolsPanel.isShown)
+        hud.animationPaused = panelOpen || !resumed
+    }
+
+    private fun hideAllPanels() {
+        if (::drawer.isInitialized && drawer.isShown) drawer.hide()
+        if (::shade.isInitialized && shade.isShown) shade.hide()
+        if (::options.isInitialized && options.isShown) options.hide()
+        if (::shieldPanel.isInitialized && shieldPanel.isShown) shieldPanel.hide()
+        if (::permissionsPanel.isInitialized && permissionsPanel.isShown) permissionsPanel.hide()
+        if (::protocolsPanel.isInitialized && protocolsPanel.isShown) protocolsPanel.hide()
+        onPanelVisibilityChanged()
+    }
+
+    private fun handleOpenPanelIntent(intent: Intent?) {
+        val panel = intent?.getStringExtra("open_panel") ?: return
+        intent.removeExtra("open_panel")
+        handler.postDelayed({
+            hideAllPanels()
+            when (panel) {
+                "drawer" -> drawer.show()
+                "shade" -> shade.show()
+                "options" -> options.show()
+                "shield" -> shieldPanel.show()
+                "permissions" -> permissionsPanel.show()
+                "protocols" -> protocolsPanel.show()
+            }
+        }, 120L)
+    }
+
+    fun openShieldPanel() = shieldPanel.show()
+    fun openPermissionsPanel() = permissionsPanel.show()
+    fun openProtocolsPanel() = protocolsPanel.show()
+
+    fun setFullHud(enabled: Boolean, voice: Boolean) {
+        if (enabled == prefs.fullHud) {
+            applySystemBars(prefs.fullHud, prefs.hideStatusBar)
+            say(if (enabled) "Pełny HUD jest już aktywny, sir." else "Pełny HUD jest już wyłączony, sir.", voice)
+            return
+        }
+        prefs.fullHud = enabled
+        hud.fullHud = enabled
+        if (enabled) prefs.globalBar = true
+        applySystemBars(enabled, prefs.hideStatusBar)
+        AgentService.instance?.refreshOverlays()
+        if (!enabled) {
+            say("Pełny HUD wyłączony. Przywróciłem poprzedni wygląd i systemowe paski, sir.", voice)
+            return
+        }
+        say("Pełny HUD aktywny, sir. Przesuń od krawędzi, aby na chwilę zobaczyć paski Androida.", voice)
+        if (!prefs.fullHudConfirmed) {
+            var decided = false
+            lateinit var dialog: AlertDialog
+            val revert = Runnable {
+                if (!decided && dialog.isShowing) {
+                    decided = true
+                    dialog.dismiss()
+                    setFullHud(false, false)
+                    say("Nie było potwierdzenia, więc cofnąłem pełny HUD, sir.", true)
+                }
+            }
+            dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Zostawić pełny HUD?")
+                .setMessage(
+                    "Ekran główny, pasek stanu, panel kontrolny i orbita aplikacji są teraz w stylu Stark HUD.\n\n" +
+                        "Bezpieczny powrót: Ustawienia → Tryb pełnego HUD-a, komenda „pełny hud wyłącz” albo przesunięcie od krawędzi, aby pokazać paski Androida.\n\n" +
+                        "Bez potwierdzenia w ciągu 15 sekund tryb zostanie automatycznie cofnięty."
+                )
+                .setPositiveButton("Zostaw") { _, _ ->
+                    decided = true
+                    handler.removeCallbacks(revert)
+                    prefs.fullHudConfirmed = true
+                }
+                .setNegativeButton("Cofnij") { _, _ ->
+                    decided = true
+                    handler.removeCallbacks(revert)
+                    setFullHud(false, false)
+                }
+                .setOnDismissListener { handler.removeCallbacks(revert) }
+                .show()
+            handler.postDelayed(revert, 15_000L)
+        }
+    }
+
+    fun setEdgeGestures(enabled: Boolean) {
+        prefs.edgeGestures = enabled
+        if (enabled && !prefs.fullHud) setFullHud(true, false)
+        if (enabled && AgentService.instance == null) {
+            agentSetup()
+        } else {
+            AgentService.instance?.refreshOverlays()
+            say(
+                if (enabled) "Gesty krawędziowe aktywne: lewa krawędź otwiera aplikacje, prawa panel kontrolny."
+                else "Gesty krawędziowe wyłączone, sir.",
+                true
+            )
+        }
+    }
+
+    fun batteryLabel(): String = "${hud.battery}%" + if (hud.charging) " ⚡" else ""
+
+    fun bluetoothLabel(): String {
+        return try {
+            @Suppress("DEPRECATION")
+            val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
+            when {
+                adapter == null -> "BRAK"
+                adapter.isEnabled -> "WŁ."
+                else -> "WYŁ."
+            }
+        } catch (_: Exception) {
+            "USTAWIENIA"
+        }
+    }
+
+    fun hudBrightness(): Float {
+        val current = window.attributes.screenBrightness
+        if (current >= 0f) return current.coerceIn(0.01f, 1f)
+        return try {
+            (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f)
+                .coerceIn(0.01f, 1f)
+        } catch (_: Exception) {
+            0.7f
+        }
+    }
+
+    fun setHudBrightness(value: Float) {
+        val attrs = window.attributes
+        attrs.screenBrightness = value.coerceIn(0.01f, 1f)
+        window.attributes = attrs
     }
 
     override fun onBox(index: Int) {
@@ -661,6 +839,7 @@ class MainActivity : Activity(), HudView.Listener {
                 val text = item.title + " " + item.text
                 if (item.key !in scamWarned && Helpers.isLikelyScam(text)) {
                     scamWarned.add(item.key)
+                    recordScamEntry(item.app, text, Helpers.scamScore(text), test = false)
                     say("Uwaga, sir. Podejrzana wiadomość w ${item.app} — wygląda na próbę oszustwa. Nie klikaj linku i nie podawaj kodów.", true)
                     break
                 }
@@ -773,7 +952,10 @@ class MainActivity : Activity(), HudView.Listener {
 
     private fun refreshFavorites() {
         favApps = prefs.favorites.mapNotNull { k -> apps.firstOrNull { it.key == k } }
-        hud.setFavorites(favApps.map { icons[it.key] ?: Icons.render(null, it.label, dp(48)) })
+        hud.setFavorites(
+            favApps.map { icons[it.key] ?: Icons.render(null, it.label, dp(48)) },
+            favApps.map { it.label }
+        )
     }
 
     fun launch(app: AppEntry) {
@@ -889,6 +1071,105 @@ class MainActivity : Activity(), HudView.Listener {
 
     // ---------- commands ----------
 
+    /**
+     * Commands from the full-HUD package and basic offline actions are handled
+     * locally before math, automations or AI, so they never depend on Gemini
+     * or a network connection.
+     */
+    private fun handlePackageCommand(cmd: String, low: String, rest: String, voice: Boolean): Boolean {
+        val first = low.substringBefore(' ')
+        when {
+            low.contains("pełny hud") || low.contains("pelny hud") -> {
+                val enabled = when {
+                    low.contains("wyłącz") || low.contains("wylacz") || low.endsWith(" off") -> false
+                    low.contains("włącz") || low.contains("wlacz") || low.endsWith(" on") -> true
+                    else -> !prefs.fullHud
+                }
+                setFullHud(enabled, voice)
+                return true
+            }
+            low.contains("gesty krawędziowe") || low.contains("gesty krawedziowe") -> {
+                val enabled = when {
+                    low.contains("wyłącz") || low.contains("wylacz") || low.endsWith(" off") -> false
+                    low.contains("włącz") || low.contains("wlacz") || low.endsWith(" on") -> true
+                    else -> !prefs.edgeGestures
+                }
+                setEdgeGestures(enabled)
+                return true
+            }
+            low == "test tarczy" || low == "przetestuj tarczę" || low == "przetestuj tarcze" -> {
+                testScamShield()
+                shieldPanel.show()
+                return true
+            }
+            low == "tarcza" || low == "ekran tarczy" || low == "tarcza antyoszustwowa" -> {
+                shieldPanel.show()
+                return true
+            }
+            low.startsWith("tarcza ") -> {
+                prefs.scamShield = !(low.contains("wyłącz") || low.contains("wylacz") || low.endsWith(" off"))
+                say(if (prefs.scamShield) "Tarcza antyoszustwowa aktywna, sir." else "Tarcza antyoszustwowa wyłączona, sir.", voice)
+                return true
+            }
+            low == "uprawnienia" || low == "ekran uprawnień" || low == "ekran uprawnien" -> {
+                permissionsPanel.show()
+                return true
+            }
+            low == "protokoły" || low == "protokoly" || low == "moje protokoły" || low == "moje protokoly" -> {
+                protocolsPanel.show()
+                return true
+            }
+            low == "nowy protokół" || low == "nowy protokol" || low == "dodaj protokół" || low == "dodaj protokol" -> {
+                createCustomProtocolDialog()
+                return true
+            }
+            low.startsWith("usuń protokół ") || low.startsWith("usun protokol ") -> {
+                val name = cmd.substringAfter(' ', "").substringAfter(' ', "").trim()
+                confirmDeleteCustomProtocol(name)
+                return true
+            }
+            first == "protokół" || first == "protokol" || first == "protocol" -> {
+                runProtocol(rest, voice)
+                return true
+            }
+            low == "kopia automatyczna" || low == "automatyczna kopia" -> {
+                val file = SettingsBackup.maybeCreate(this, prefs, force = true)
+                say(if (file != null) "Automatyczna kopia ustawień zapisana, sir." else "Nie udało się zapisać kopii, sir.", voice)
+                return true
+            }
+            low == "przywróć kopię" || low == "przywroc kopie" || low == "przywróć automatyczną kopię" -> {
+                restoreAutoBackup()
+                return true
+            }
+        }
+
+        return when (PackageLogic.offlineCommandKind(cmd)) {
+            "torch" -> {
+                toggleTorch(
+                    when {
+                        low.contains("wyłącz") || low.contains("wylacz") || low.contains("zgaś") || low.contains("zgas") -> false
+                        low.contains("włącz") || low.contains("wlacz") || low.contains("zapal") -> true
+                        else -> null
+                    },
+                    voice
+                )
+                true
+            }
+            "alarm" -> tryAlarm(low, voice)
+            "timer" -> tryTimer(low, voice)
+            "music" -> tryMusic(low, voice)
+            "call" -> {
+                val target = Regex("^(zadzwoń|zadzwon|dzwoń|dzwon|połącz|polacz)( się)? (do|z) (.+)$")
+                    .find(low)?.groupValues?.get(4)
+                if (target == null) false else {
+                    callContact(cmd.substring(cmd.length - target.length), false, voice)
+                    true
+                }
+            }
+            else -> false
+        }
+    }
+
     private fun runCommand(raw: String, voice: Boolean) {
         val cmd = raw.trim()
         input.setText("")
@@ -896,6 +1177,7 @@ class MainActivity : Activity(), HudView.Listener {
         val low = cmd.lowercase(Locale.ROOT)
         val first = low.substringBefore(' ')
         val rest = cmd.substringAfter(' ', "").trim()
+        if (handlePackageCommand(cmd, low, rest, voice)) return
         if (Calc.looksLikeMath(cmd)) {
             val r = Calc.eval(cmd)
             say(if (r == null) "Nie umiem tego policzyć, sir." else "$cmd = ${Calc.format(r)}", voice)
@@ -1051,6 +1333,7 @@ class MainActivity : Activity(), HudView.Listener {
                     "automatyzacje, codziennie o 23:00 <komenda>, kiedy podłączę słuchawki <komenda>, nasłuch, raport, " +
                     "diagnostyka (stan zbroi), tłumacz (tryb dyplomaty), hełm (widok AR z kamery i „co to?”), warsztat (hologramy 3D sterowane dłonią), wiadomości (terminal łączności SMS), powiadomienia, przeczytaj powiadomienia, pasek starka włącz/wyłącz, agent <zadanie w innej aplikacji>, zaparkowałem / gdzie zaparkowałem, co mówiłem o <temat>, dziennik, co nowego, " +
                     "zadzwoń do <imię>, napisz do <imię>, kalendarz, pogoda jutro, opcje, motyw, zmień głos, tapeta, " +
+                    "pełny hud włącz/wyłącz, gesty krawędziowe, tarcza, test tarczy, uprawnienia, protokoły, nowy protokół, " +
                     "latarka, pogoda, miasto <nazwa>, bateria, czas, kroki, tryb nocny on/off/auto, aktualizuj, " +
                     "wifi, bluetooth, ustawienia, zablokuj, blokada, powiadomienia, ukryte, głos, home, clear. " +
                     "Przytrzymaj ekran albo [MIC], żeby mówić.", voice
@@ -1179,7 +1462,8 @@ class MainActivity : Activity(), HudView.Listener {
 
     private val knownCommands = listOf(
         "aktualizuj", "aplikacje", "ustawienia", "bateria", "pogoda", "latarka", "blokada",
-        "bluetooth", "ukryte", "powiadomienia", "zablokuj", "jarvis", "panel", "kroki", "help", "pomoc"
+        "bluetooth", "ukryte", "powiadomienia", "zablokuj", "jarvis", "panel", "kroki", "help", "pomoc",
+        "tarcza", "uprawnienia", "protokoły"
     )
 
     private fun fixTypo(low: String): String? =
@@ -1202,7 +1486,7 @@ class MainActivity : Activity(), HudView.Listener {
         }
         val quick = listOf(
             "pogoda jutro", "co mam dziś", "skaner", "tłumacz", "stan zbroi", "latarka", "minutnik 10 min",
-            "notatki", "protokół dobranoc", "opcje", "help"
+            "pełny hud", "test tarczy", "uprawnienia", "protokoły", "opcje", "help"
         )
         for (cmd in quick) {
             val c = chip(cmd) {
@@ -1452,6 +1736,9 @@ class MainActivity : Activity(), HudView.Listener {
         }
         findViewById<View>(R.id.optionsHost).setBackgroundColor(Holo.PANEL)
         findViewById<View>(R.id.drawerHost).setBackgroundColor(Holo.PANEL)
+        findViewById<View>(R.id.shieldHost).setBackgroundColor(Holo.PANEL)
+        findViewById<View>(R.id.permissionsHost).setBackgroundColor(Holo.PANEL)
+        findViewById<View>(R.id.protocolsHost).setBackgroundColor(Holo.PANEL)
     }
 
     fun openOptions() = options.show()
@@ -1602,8 +1889,11 @@ class MainActivity : Activity(), HudView.Listener {
             }
             2 -> {
                 b.setTitle("2/4  Uprawnienia")
-                    .setMessage("Kroki, kontakty (dzwonienie głosem), połączenia i kalendarz. Wszystko zostaje na telefonie.")
-                    .setPositiveButton("Nadaj") { _, _ -> requestAllPermissions(REQ_ONBOARD) }
+                    .setMessage("Otworzę listę uprawnień krok po kroku. Włączysz tylko te funkcje, z których korzystasz; nic nie jest wymuszane naraz.")
+                    .setPositiveButton("Otwórz listę") { _, _ ->
+                        prefs.onboarded = true
+                        permissionsPanel.show()
+                    }
                     .setNegativeButton("Pomiń") { _, _ -> onboard(3) }
             }
             3 -> {
@@ -1659,7 +1949,32 @@ class MainActivity : Activity(), HudView.Listener {
         hud.lowPower = !nowCharging && lvl in 1..15
     }
 
+    private fun confirmCall(label: String, number: String, voice: Boolean) {
+        val action = if (hasPerm(Manifest.permission.CALL_PHONE)) Intent.ACTION_CALL else Intent.ACTION_DIAL
+        if (action == Intent.ACTION_DIAL) {
+            say("Otwieram wybieranie numeru: $label, sir.", voice)
+            safeStart(Intent(action, Uri.parse("tel:" + Uri.encode(number))))
+            return
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Zadzwonić?")
+            .setMessage("$label\n$number")
+            .setPositiveButton("Zadzwoń") { _, _ ->
+                say("Łączę z: $label, sir.", voice)
+                safeStart(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number))))
+            }
+            .setNegativeButton("Anuluj") { _, _ -> say("Połączenie anulowane, sir.", voice) }
+            .show()
+    }
+
     private fun callContact(name: String, sms: Boolean, voice: Boolean) {
+        val directNumber = name.trim()
+        if (!sms && directNumber.count { it.isDigit() } >= 3 &&
+            directNumber.all { it.isDigit() || it == '+' || it == ' ' || it == '-' }
+        ) {
+            confirmCall(directNumber, directNumber, voice)
+            return
+        }
         if (!hasPerm(Manifest.permission.READ_CONTACTS)) {
             pendingCommand = (if (sms) "napisz do " else "zadzwoń do ") + name
             requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE), REQ_CONTACTS)
@@ -1678,9 +1993,7 @@ class MainActivity : Activity(), HudView.Listener {
             say("Wiadomość do: ${hit.name}.", voice)
             safeStart(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(hit.number))))
         } else {
-            say("Łączę z: ${hit.name}, sir.", voice)
-            val action = if (hasPerm(Manifest.permission.CALL_PHONE)) Intent.ACTION_CALL else Intent.ACTION_DIAL
-            safeStart(Intent(action, Uri.parse("tel:" + Uri.encode(hit.number))))
+            confirmCall(hit.name, hit.number, voice)
         }
     }
 
@@ -2316,6 +2629,254 @@ class MainActivity : Activity(), HudView.Listener {
         say("Dodałem automatyzację: " + Auto.describe(r) + ".", voice)
     }
 
+    // ---------- full-HUD package: shield, permissions, protocols, backups ----------
+
+    private fun recordScamEntry(app: String, text: String, score: Int, test: Boolean) {
+        val existing = PackageLogic.decodeScamHistory(prefs.scamHistory)
+        val updated = PackageLogic.addScamEntry(
+            existing,
+            ScamEntry(System.currentTimeMillis(), score, app, text, test)
+        )
+        prefs.scamHistory = PackageLogic.encodeScamHistory(updated)
+    }
+
+    fun testScamShield() {
+        val sample = "InPost: paczka czeka, dopłać 1,99 zł na inpost-doplata.xyz, pilne, podaj kod BLIK"
+        val score = Helpers.scamScore(sample)
+        recordScamEntry("TEST", sample, score, test = true)
+        say(
+            "Test tarczy: przykładowa wiadomość ma ryzyko $score na 100 i zostałaby oznaczona jako próba oszustwa. Nic nie wysłałem, sir.",
+            true
+        )
+    }
+
+    fun clearScamHistory() {
+        prefs.scamHistory = ""
+        say("Historia tarczy wyczyszczona, sir.")
+    }
+
+    fun permissionStatus(id: String): Pair<Boolean, String> {
+        fun perm(name: String) = hasPerm(name)
+        return when (id) {
+            "home" -> {
+                val held = if (Build.VERSION.SDK_INT >= 29) {
+                    val rm = getSystemService(RoleManager::class.java)
+                    rm?.isRoleHeld(RoleManager.ROLE_HOME) == true
+                } else {
+                    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                        ?.activityInfo?.packageName == packageName
+                }
+                held to if (held) "AKTYWNY" else "USTAW"
+            }
+            "notifications" -> NotifService.enabled(this).let { it to if (it) "AKTYWNY" else "WŁĄCZ" }
+            "accessibility" -> (AgentService.instance != null).let { it to if (it) "AKTYWNY" else "WŁĄCZ" }
+            "mic" -> perm(Manifest.permission.RECORD_AUDIO).let { it to if (it) "NADANE" else "NADAJ" }
+            "camera" -> perm(Manifest.permission.CAMERA).let { it to if (it) "NADANE" else "NADAJ" }
+            "location" -> hasLocation().let { it to if (it) "NADANE" else "NADAJ" }
+            "contacts" -> perm(Manifest.permission.READ_CONTACTS).let { it to if (it) "NADANE" else "NADAJ" }
+            "phone" -> perm(Manifest.permission.CALL_PHONE).let { it to if (it) "NADANE" else "NADAJ" }
+            "sms" -> (perm(Manifest.permission.READ_SMS) && perm(Manifest.permission.SEND_SMS))
+                .let { it to if (it) "NADANE" else "NADAJ" }
+            "calendar" -> perm(Manifest.permission.READ_CALENDAR).let { it to if (it) "NADANE" else "NADAJ" }
+            "post_notifications" -> {
+                val granted = Build.VERSION.SDK_INT < 33 || perm(Manifest.permission.POST_NOTIFICATIONS)
+                granted to if (granted) "NADANE" else "NADAJ"
+            }
+            "activity" -> {
+                val granted = Build.VERSION.SDK_INT < 29 || perm(Manifest.permission.ACTIVITY_RECOGNITION)
+                granted to if (granted) "NADANE" else "NADAJ"
+            }
+            "bluetooth" -> {
+                val granted = Build.VERSION.SDK_INT < 31 || perm(Manifest.permission.BLUETOOTH_CONNECT)
+                granted to if (granted) "NADANE" else "NADAJ"
+            }
+            "lock_admin" -> {
+                val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                val active = dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))
+                active to if (active) "AKTYWNY" else "WŁĄCZ"
+            }
+            "install" -> {
+                val granted = Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
+                granted to if (granted) "NADANE" else "WŁĄCZ"
+            }
+            else -> false to "OTWÓRZ"
+        }
+    }
+
+    fun permissionAction(id: String) {
+        when (id) {
+            "home" -> if (Build.VERSION.SDK_INT >= 29) askForHomeRole()
+                else safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
+            "notifications" -> notifSetup()
+            "accessibility" -> agentSetup()
+            "mic" -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            "camera" -> requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_PERMS)
+            "location" -> requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                REQ_LOCATION
+            )
+            "contacts" -> requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
+            "phone" -> requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_PERMS)
+            "sms" -> requestPermissions(
+                arrayOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS),
+                REQ_PERMS
+            )
+            "calendar" -> requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
+            "post_notifications" -> if (Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_PERMS)
+            }
+            "activity" -> if (Build.VERSION.SDK_INT >= 29) {
+                requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_STEPS)
+            }
+            "bluetooth" -> if (Build.VERSION.SDK_INT >= 31) {
+                requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BT)
+            }
+            "lock_admin" -> requestLockAdmin()
+            "install" -> if (Build.VERSION.SDK_INT >= 26) {
+                safeStart(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
+    }
+
+    fun customProtocols(): List<CustomProtocol> = PackageLogic.deserializeProtocols(prefs.customProtocols)
+
+    private fun saveCustomProtocols(protocols: List<CustomProtocol>) {
+        prefs.customProtocols = PackageLogic.serializeProtocols(
+            protocols.sortedBy { PackageLogic.normalizeProtocolName(it.name) }
+        )
+        if (::protocolsPanel.isInitialized && protocolsPanel.isShown) protocolsPanel.refresh()
+    }
+
+    fun createCustomProtocolDialog() {
+        askText("Nazwa protokołu (np. Wyjście do pracy)", "") { name ->
+            if (name.isBlank()) return@askText
+            askText(
+                "Komendy oddzielone średnikiem, np.: latarka off; tryb nocny off; pogoda; panel",
+                ""
+            ) { input ->
+                val commands = PackageLogic.parseProtocolCommands(input)
+                val error = PackageLogic.validateProtocol(name, commands, customProtocols())
+                if (error != null) {
+                    say(error, true)
+                } else {
+                    saveCustomProtocols(customProtocols() + CustomProtocol(name.trim(), commands))
+                    say("Protokół ${name.trim()} zapisany. Uruchomisz go komendą: protokół ${name.trim()}.", true)
+                }
+            }
+        }
+    }
+
+    private fun editCustomProtocolDialog(protocol: CustomProtocol) {
+        askText("Nazwa protokołu", protocol.name) { name ->
+            if (name.isBlank()) return@askText
+            askText("Komendy oddzielone średnikiem", protocol.commands.joinToString("; ")) { input ->
+                val commands = PackageLogic.parseProtocolCommands(input)
+                val others = customProtocols().filter {
+                    PackageLogic.normalizeProtocolName(it.name) != PackageLogic.normalizeProtocolName(protocol.name)
+                }
+                val error = PackageLogic.validateProtocol(name, commands, others)
+                if (error != null) {
+                    say(error, true)
+                } else {
+                    saveCustomProtocols(others + CustomProtocol(name.trim(), commands))
+                    say("Protokół ${name.trim()} zaktualizowany, sir.", true)
+                }
+            }
+        }
+    }
+
+    fun showCustomProtocolMenu(name: String) {
+        val protocol = customProtocols().firstOrNull {
+            PackageLogic.normalizeProtocolName(it.name) == PackageLogic.normalizeProtocolName(name)
+        } ?: return
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(protocol.name)
+            .setMessage(protocol.commands.joinToString("\n") { "• $it" })
+            .setPositiveButton("Uruchom") { _, _ ->
+                protocolsPanel.hide()
+                runCustomProtocol(protocol, true)
+            }
+            .setNeutralButton("Edytuj") { _, _ -> editCustomProtocolDialog(protocol) }
+            .setNegativeButton("Usuń") { _, _ -> confirmDeleteCustomProtocol(protocol.name) }
+            .show()
+    }
+
+    fun confirmDeleteCustomProtocol(name: String) {
+        val protocol = customProtocols().firstOrNull {
+            PackageLogic.normalizeProtocolName(it.name) == PackageLogic.normalizeProtocolName(name)
+        }
+        if (protocol == null) {
+            say("Nie znalazłem protokołu $name, sir.", true)
+            return
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Usunąć protokół?")
+            .setMessage(protocol.name)
+            .setPositiveButton("Usuń") { _, _ ->
+                saveCustomProtocols(customProtocols().filter { it != protocol })
+                say("Protokół ${protocol.name} usunięty, sir.", true)
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
+    private fun runCustomProtocol(protocol: CustomProtocol, voice: Boolean) {
+        val unsafe = protocol.commands.firstOrNull { !PackageLogic.isSafeProtocolCommand(it) }
+        if (unsafe != null) {
+            say("Protokół ${protocol.name} zawiera niedozwoloną komendę i nie został uruchomiony, sir.", voice)
+            return
+        }
+        say("Uruchamiam protokół ${protocol.name}, sir.", voice)
+        protocol.commands.forEachIndexed { index, command ->
+            handler.postDelayed({ runCommand(command, voice) }, 700L * (index + 1))
+        }
+    }
+
+    fun setAutoBackup(enabled: Boolean) {
+        prefs.autoBackup = enabled
+        if (enabled) maybeAutoBackup(force = true)
+        say(if (enabled) "Automatyczne kopie ustawień włączone, sir." else "Automatyczne kopie ustawień wyłączone, sir.", true)
+    }
+
+    fun autoBackupLabel(): String = SettingsBackup.describeLatest(this)
+
+    private fun maybeAutoBackup(force: Boolean = false) {
+        Thread {
+            try {
+                SettingsBackup.maybeCreate(applicationContext, prefs, force)
+            } catch (_: Exception) {
+            }
+        }.start()
+    }
+
+    fun restoreAutoBackup() {
+        val latest = SettingsBackup.latest(this)
+        if (latest == null) {
+            say("Nie ma jeszcze automatycznej kopii ustawień, sir.", true)
+            return
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Przywrócić kopię ustawień?")
+            .setMessage("Zostanie wczytana kopia ${latest.name}. Bieżące ustawienia najpierw zapiszę jako nową kopię bezpieczeństwa. Klucz Gemini nie jest częścią kopii i pozostanie bez zmian.")
+            .setPositiveButton("Przywróć") { _, _ ->
+                val restored = SettingsBackup.restoreLatest(this, prefs)
+                if (restored != null) {
+                    say("Kopia przywrócona. Restartuję systemy, sir.", true)
+                    handler.postDelayed({ recreate() }, 1000L)
+                } else {
+                    say("Nie udało się przywrócić kopii, sir.", true)
+                }
+            }
+            .setNegativeButton("Anuluj", null)
+            .show()
+    }
+
     fun showAutomations() {
         val items = rules.map { (if (it.enabled) "●  " else "○  ") + Auto.describe(it) }.toTypedArray()
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -2402,6 +2963,7 @@ class MainActivity : Activity(), HudView.Listener {
             if (r.enabled && r.trigger == Auto.TIME && r.value == now && once("rule:${r.id}:$day")) runRule(r)
         }
         if (now.endsWith("0")) loadEvents()
+        maybeAutoBackup()
         proactiveTick()
     }
 
@@ -2577,12 +3139,7 @@ class MainActivity : Activity(), HudView.Listener {
     }
 
     fun showProtocols() {
-        val names = arrayOf("Dobranoc", "Dzień dobry", "Impreza", "Skupienie")
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Protokoły J.A.R.V.I.S.")
-            .setItems(names) { _, which -> runProtocol(names[which], true) }
-            .setNegativeButton("Zamknij", null)
-            .show()
+        protocolsPanel.show()
     }
 
     private fun setRinger(mode: Int) {
@@ -2624,6 +3181,13 @@ class MainActivity : Activity(), HudView.Listener {
     }
 
     private fun runProtocol(name: String, voice: Boolean) {
+        val custom = customProtocols().firstOrNull {
+            PackageLogic.normalizeProtocolName(it.name) == PackageLogic.normalizeProtocolName(name)
+        }
+        if (custom != null) {
+            runCustomProtocol(custom, voice)
+            return
+        }
         val n = name.lowercase(Locale.ROOT).trim()
         when {
             n.startsWith("dobranoc") || n.startsWith("noc") || n.startsWith("sen") -> {
@@ -2677,7 +3241,14 @@ class MainActivity : Activity(), HudView.Listener {
                 )
                 say("Protokół Skupienie. Telefon wyciszony na 25 minut. Do dzieła, sir.", true)
             }
-            else -> say("Dostępne protokoły: dobranoc, dzień dobry, impreza, skupienie.", voice)
+            else -> {
+                val customNames = customProtocols().joinToString(", ") { it.name }
+                say(
+                    "Dostępne protokoły: dobranoc, dzień dobry, impreza, skupienie" +
+                        if (customNames.isEmpty()) "." else ", $customNames.",
+                    voice
+                )
+            }
         }
     }
 
@@ -2911,6 +3482,9 @@ class MainActivity : Activity(), HudView.Listener {
         val n = networkLabel()
         hud.notifCount = n
         hud.notifSub = if (n == "OFFLINE") "brak połączenia" else "połączono"
+        hud.networkLabel = n
+        hud.soundLabel = soundModeLabel()
+        hud.fullHud = prefs.fullHud
     }
 
     private fun requestLockAdmin() {
@@ -3009,6 +3583,7 @@ class MainActivity : Activity(), HudView.Listener {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         hud.lowPower = pm.isPowerSaveMode || (hud.battery in 1..15 && !hud.charging)
         updateNetwork()
+        onPanelVisibilityChanged()
         hud.night = isNight()
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         musicState.text = if (audio.isMusicActive) "MUZYKA  ·  GRA" else "MUZYKA  ·  PAUZA"

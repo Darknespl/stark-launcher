@@ -61,6 +61,8 @@ class AgentService : AccessibilityService() {
     private var voice: Voice? = null
     var starkBar: StarkBar? = null
         private set
+    var edgeGestures: EdgeGestures? = null
+        private set
 
     val busy: Boolean get() = running
 
@@ -72,7 +74,9 @@ class AgentService : AccessibilityService() {
         } catch (_: Exception) {
         }
         try {
-            starkBar = StarkBar(this).also { it.start() }
+            val bar = StarkBar(this).also { it.start() }
+            starkBar = bar
+            edgeGestures = EdgeGestures(this) { bar.overlayVisible() }.also { it.start() }
         } catch (_: Exception) {
         }
     }
@@ -80,10 +84,12 @@ class AgentService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         starkBar?.evaluate()
+        edgeGestures?.evaluate()
     }
 
     override fun onDestroy() {
         try {
+            edgeGestures?.stop()
             starkBar?.stop()
         } catch (_: Exception) {
         }
@@ -98,7 +104,15 @@ class AgentService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event != null) starkBar?.onEvent(event)
+        if (event != null) {
+            starkBar?.onEvent(event)
+            edgeGestures?.onEvent()
+        }
+    }
+
+    fun refreshOverlays() {
+        starkBar?.evaluate()
+        edgeGestures?.evaluate()
     }
 
     override fun onInterrupt() {}
