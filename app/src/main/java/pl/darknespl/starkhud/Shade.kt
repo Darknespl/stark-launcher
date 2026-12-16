@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -20,6 +21,11 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
     private val status: TextView
     private val torchBtn: TextView
     private val soundBtn: TextView
+    private val wifiBtn: TextView
+    private val bluetoothBtn: TextView
+    private val fullHudBtn: TextView
+    private val shieldBtn: TextView
+    private val brightness: SeekBar
     private val notifBox: LinearLayout
     private val scrollView: ScrollView
     private val onNotif: () -> Unit = { if (isShown) renderNotifs() }
@@ -67,8 +73,8 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
         val row1 = row()
         val row2 = row()
         val row3 = row()
-        tile(row1, "WI-FI") { a.openWifi() }
-        tile(row1, "BLUETOOTH") { a.safeStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        wifiBtn = tile(row1, "WI-FI") { a.openWifi() }
+        bluetoothBtn = tile(row1, "BLUETOOTH") { a.safeStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
         torchBtn = tile(row1, "LATARKA") {
             a.toggleTorch(null, false)
             refresh()
@@ -157,9 +163,9 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
             hide()
             a.startAgent("", false)
         }
-        tile(row8, "GDZIE\nAUTO") {
+        shieldBtn = tile(row8, "TARCZA") {
             hide()
-            a.runPublic("gdzie zaparkowałem")
+            a.openShieldPanel()
         }
         tile(row8, "DZIENNIK") {
             hide()
@@ -176,6 +182,37 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
             Workshop.showChanges(a)
         }
         root.addView(row9)
+        val row10 = row()
+        fullHudBtn = tile(row10, "PEŁNY\nHUD") {
+            hide()
+            a.setFullHud(!a.prefs.fullHud, true)
+        }
+        tile(row10, "UPRAW-\nNIENIA") {
+            hide()
+            a.openPermissionsPanel()
+        }
+        tile(row10, "PROTOKOŁY\nWŁASNE") {
+            hide()
+            a.openProtocolsPanel()
+        }
+        root.addView(row10)
+
+        root.addView(Holo.label(a, "JASNOŚĆ OKNA HUD", 11f, Holo.SOFT).apply {
+            letterSpacing = 0.15f
+            setPadding(a.dp(4), a.dp(16), 0, 0)
+        })
+        brightness = SeekBar(a).apply {
+            max = 99
+            contentDescription = "Jasność okna Stark HUD"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) a.setHudBrightness((progress + 1) / 100f)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        root.addView(brightness, LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP))
 
         root.addView(Holo.label(a, "^  zamknij", 13f, Holo.SOFT).apply {
             gravity = Gravity.CENTER
@@ -273,10 +310,19 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
 
     fun refresh() {
         clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        status.text = "SIEĆ: " + a.networkLabel() + "   |   DŹWIĘK: " + a.soundModeLabel()
+        status.text = "SIEĆ: " + a.networkLabel() + "   |   DŹWIĘK: " + a.soundModeLabel() +
+            "   |   BATERIA: " + a.batteryLabel() +
+            if (a.prefs.fullHud) "   |   PEŁNY HUD" else ""
         torchBtn.text = if (a.torchOn) "LATARKA\nWŁ." else "LATARKA\nWYŁ."
         torchBtn.background = Holo.frame(a, if (a.torchOn) 0x44 else 0x14)
         soundBtn.text = "DŹWIĘK\n" + a.soundModeLabel()
+        wifiBtn.text = "WI-FI\n" + if (a.networkLabel() == "WI-FI") "POŁĄCZONO" else "USTAWIENIA"
+        bluetoothBtn.text = "BLUETOOTH\n" + a.bluetoothLabel()
+        fullHudBtn.text = "PEŁNY HUD\n" + if (a.prefs.fullHud) "WŁ." else "WYŁ."
+        fullHudBtn.background = Holo.frame(a, if (a.prefs.fullHud) 0x44 else 0x14)
+        shieldBtn.text = "TARCZA\n" + if (a.prefs.scamShield) "AKTYWNA" else "WYŁ."
+        shieldBtn.background = Holo.frame(a, if (a.prefs.scamShield) 0x44 else 0x14)
+        brightness.progress = ((a.hudBrightness() * 100f).toInt() - 1).coerceIn(0, 99)
         renderNotifs()
     }
 
@@ -291,11 +337,13 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
         host.animate().alpha(1f).scaleY(1f)
             .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
             .setDuration(260).start()
+        a.onPanelVisibilityChanged()
     }
 
     fun dispose() = NotifService.unlisten(onNotif)
 
     fun hide() {
         host.visibility = View.GONE
+        a.onPanelVisibilityChanged()
     }
 }

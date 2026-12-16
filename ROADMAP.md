@@ -1,6 +1,6 @@
 # Stark HUD – lista pomysłów (roadmapa)
 
-Stan: **Mark 50+** (stabilizacja: normalne repo, CI z testami i lintem, targetSdk 35, szyfrowany klucz API, tarcza antyoszustwowa, poranny briefing, streszczanie powiadomień, motywy zbroi); wcześniej Mark 35 (poprawki stabilności); wcześniej Mark 33 (pasek Starka z powiadomieniami, także eksperymentalnie w całym telefonie); wcześniej Mark 30 (realistyczny terminal łączności: deszyfrowanie, pełnoekranowa transmisja, kartoteka, dźwięki, paralaksa); wcześniej Mark 28 (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
+Stan: **Mark 50+ / pakiet pełnego HUD-a** (stabilizacja: normalne repo, CI z testami i lintem, targetSdk 35, szyfrowany klucz API, tarcza antyoszustwowa z ekranem i historią, poranny briefing, streszczanie powiadomień, motywy zbroi, tryb pełnego HUD-a z własnym paskiem/panelem/orbitą i gestami krawędziowymi, komendy offline, ekran uprawnień krok po kroku, własne protokoły głosowe oraz automatyczne kopie ustawień z rotacją); wcześniej Mark 35 (poprawki stabilności); wcześniej Mark 33 (pasek Starka z powiadomieniami, także eksperymentalnie w całym telefonie); wcześniej Mark 30 (realistyczny terminal łączności: deszyfrowanie, pełnoekranowa transmisja, kartoteka, dźwięki, paralaksa); wcześniej Mark 28 (wizja w hełmie, warsztat hologramów z gestami, agent, automatyzacje AI, pamięć długoterminowa, parking).
 Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwienia dostępu) mógł działać.
 
 ## Do zrobienia – priorytet
@@ -16,7 +16,7 @@ Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwieni
 8. **Protokół Research** – „Jarvis, zbadaj temat X na jutro”: Jarvis szuka w internecie (Gemini z Google Search) i przygotowuje raport w HUD.
 9. ✅ **Tarcza antyoszustwowa** – Jarvis sprawdza SMS-y i linki (np. fałszywe „dopłaty do paczki”) i ostrzega.
 10. **Napisy na żywo w hełmie** – rozmowa z obcokrajowcem: jego mowa pojawia się przetłumaczona w widoku hełmu.
-11. **Czarna skrzynka w aucie** – wykrycie mocnego uderzenia, odliczanie, a bez odpowiedzi SMS z lokalizacją do osoby awaryjnej.
+11. ~~**Czarna skrzynka w aucie**~~ – skreślone: użytkownik nie ma samochodu, nie dodawać funkcji samochodowych.
 12. **Skan 3D obiektów** – obejście przedmiotu kamerą i hologram w warsztacie (eksperymentalne).
 
 ## Jeszcze lepsze
@@ -34,5 +34,14 @@ Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwieni
 - Panele: dom (SmartThings), zdrowie (Samsung Health), zdjęcia, przeglądarka.
 - J.A.R.V.I.S. na PC (gdy będzie komputer).
 
+## Zrobione w pakiecie pełnego HUD-a
+- ✅ Tryb pełnego HUD-a: immersyjny ekran główny, własny pasek stanu, panel powiadomień/centrum sterowania, orbitalne aplikacje z etykietami, pasek Starka w innych aplikacjach, opcjonalne gesty krawędziowe i bezpieczny powrót do poprzedniego wyglądu (w granicach Androida bez roota/custom ROM-u).
+- ✅ Ekran tarczy antyoszustwowej z historią prób, statusem dostępu do powiadomień i komendą „test tarczy”.
+- ✅ Komendy offline: latarka, budzik/alarm, minutnik, muzyka i dzwonienie z potwierdzeniem.
+- ✅ Ekran uprawnień krok po kroku ze statusem i wyjaśnieniami.
+- ✅ Własne protokoły głosowe: tworzenie, lista, uruchamianie, edycja i usuwanie bezpiecznych sekwencji komend.
+- ✅ Automatyczne kopie ustawień raz dziennie, rotacja do 7 kopii i przywracanie ostatniej, bez klucza Gemini i historii tarczy.
+
 ## Skreślone
 - Drugi ekran z widżetami.
+- Funkcje samochodowe, w tym czarna skrzynka w aucie.

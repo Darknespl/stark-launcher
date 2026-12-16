@@ -38,6 +38,8 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         fun onSwipeUp()
         fun onSwipeDown()
         fun onStatusBar() {}
+        fun onFavoriteLong(index: Int) {}
+        fun onEdgeSwipe(panel: String) {}
     }
 
     companion object {
@@ -69,6 +71,10 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var voiceLevel = 0f
     private var levelSmooth = 0f
     var topInset = 0f
+    var fullHud = false
+    var networkLabel = "OFFLINE"
+    var soundLabel = ""
+    var animationPaused = false
 
     var weatherTemp = "--"
     var weatherDesc = "ładowanie"
@@ -86,9 +92,16 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private var coreColor = 0
 
     private var favIcons: List<Bitmap> = emptyList()
+    private var favLabels: List<String> = emptyList()
+    private var orbitAngle = 0f
+    private var lastOrbitMs = 0L
+    private var orbitPauseUntil = 0L
+    private var greetingCache = ""
+    private var greetingHour = -1
 
-    fun setFavorites(icons: List<Bitmap>) {
+    fun setFavorites(icons: List<Bitmap>, labels: List<String> = emptyList()) {
         favIcons = icons
+        favLabels = labels
     }
 
     private val d = resources.displayMetrics.density
@@ -144,6 +157,12 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
         override fun onLongPress(e: MotionEvent) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            for (i in 0 until favN) {
+                if (hypot(e.x - favX[i], e.y - favY[i]) < favR * 1.5f) {
+                    listener?.onFavoriteLong(i)
+                    return
+                }
+            }
             listener?.onVoice()
         }
 
@@ -151,6 +170,18 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             val start = e1 ?: return false
             val dy = e2.y - start.y
             val dx = e2.x - start.x
+            if (fullHud && start.x < 28 * d) {
+                PackageLogic.edgeGesture("left", dx, dy, 48 * d)?.let {
+                    listener?.onEdgeSwipe(it)
+                    return true
+                }
+            }
+            if (fullHud && start.x > width - 28 * d) {
+                PackageLogic.edgeGesture("right", dx, dy, 48 * d)?.let {
+                    listener?.onEdgeSwipe(it)
+                    return true
+                }
+            }
             if (abs(dy) > abs(dx) && abs(dy) > 60 * d) {
                 if (dy < 0) listener?.onSwipeUp() else listener?.onSwipeDown()
                 return true
@@ -166,6 +197,11 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         lastTouch = SystemClock.uptimeMillis()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> orbitPauseUntil = Long.MAX_VALUE
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                orbitPauseUntil = SystemClock.uptimeMillis() + 2000L
+        }
         gd.onTouchEvent(event)
         return true
     }
@@ -177,7 +213,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             return
         }
         for (i in 0 until favN) {
-            if (hypot(x - favX[i], y - favY[i]) < favR * 1.3f) {
+            if (hypot(x - favX[i], y - favY[i]) < favR * 1.5f) {
                 listener?.onFavorite(i)
                 return
             }
@@ -236,12 +272,16 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     }
 
     private fun greeting(): String {
-        return when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        if (hour == greetingHour && greetingCache.isNotEmpty()) return greetingCache
+        greetingHour = hour
+        greetingCache = when (hour) {
             in 5..11 -> "Dzień dobry, sir."
             in 12..17 -> "Witaj ponownie, sir."
             in 18..22 -> "Dobry wieczór, sir."
             else -> "Późno już, sir. Odpocznij."
         }
+        return greetingCache
     }
 
     // ---------- drawing ----------
@@ -270,6 +310,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         tiltX += (tiltTargetX - tiltX) * 0.08f
         tiltY += (tiltTargetY - tiltY) * 0.08f
         drawGrid(canvas, w, h)
+        if (fullHud) drawFullHudFrame(canvas, w, h)
 
         val left = 22 * d
         var y = topInset + 22 * d
@@ -295,7 +336,18 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             val more = barCount - minOf(7, barIcons.size)
             text(canvas, if (more > 0) "+$more" else "", ix, y, 11f, Holo.CYAN, face = Fonts.display)
         } else {
-            text(canvas, "J.A.R.V.I.S.  //  ONLINE", left + 12 * d, y, 11f, Holo.SOFT, spacing = 0.12f)
+            val status = if (fullHud) {
+                nowDate.time = System.currentTimeMillis()
+                listOf(timeFmt.format(nowDate), networkLabel, soundLabel)
+                    .filter { it.isNotBlank() }.joinToString("  ·  ")
+            } else {
+                "J.A.R.V.I.S.  //  ONLINE"
+            }
+            text(canvas, status, left + 12 * d, y, 11f, Holo.SOFT, spacing = 0.08f)
+        }
+        if (fullHud && barCount > 0) {
+            val status = listOf(networkLabel, soundLabel).filter { it.isNotBlank() }.joinToString(" · ")
+            text(canvas, status, w / 2f, y, 10f, Holo.SOFT, align = Paint.Align.CENTER, spacing = 0.08f)
         }
         val mode = when {
             lowPower -> "OSZCZĘDZANIE"
@@ -386,7 +438,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         if (night) canvas.drawColor(0x55000000)
         val idleMs = now - lastTouch
 
-        if (!lowPower && !night) {
+        if (!lowPower && !night && !animationPaused) {
             val scanY = ((t % 7f) / 7f) * h
             stroke(Holo.CYAN, 2 * d)
             line.alpha = 22
@@ -395,12 +447,34 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
         postInvalidateDelayed(
             when {
+                animationPaused -> 250L
                 lowPower -> 120L
                 idleMs > 120_000L -> 100L
                 night || idleMs > 15_000L -> 66L
                 else -> 33L
             }
         )
+    }
+
+    private fun drawFullHudFrame(c: Canvas, w: Float, h: Float) {
+        val inset = 10 * d
+        val len = 34 * d
+        stroke(Holo.CYAN, 1.5f * d, glow = true)
+        // Corner brackets make the launcher read as one continuous helmet HUD.
+        c.drawLine(inset, inset + len, inset, inset, line)
+        c.drawLine(inset, inset, inset + len, inset, line)
+        c.drawLine(w - inset - len, inset, w - inset, inset, line)
+        c.drawLine(w - inset, inset, w - inset, inset + len, line)
+        c.drawLine(inset, h - inset - len, inset, h - inset, line)
+        c.drawLine(inset, h - inset, inset + len, h - inset, line)
+        c.drawLine(w - inset - len, h - inset, w - inset, h - inset, line)
+        c.drawLine(w - inset, h - inset - len, w - inset, h - inset, line)
+        line.clearShadowLayer()
+        stroke(Holo.LINE, 1f * d)
+        c.drawLine(inset, h * 0.36f, inset, h * 0.64f, line)
+        c.drawLine(w - inset, h * 0.36f, w - inset, h * 0.64f, line)
+        text(c, "FULL HUD", inset + 6 * d, h - inset - 6 * d, 9f, Holo.LINE, spacing = 0.16f)
+        text(c, Holo.theme.name, w - inset - 6 * d, h - inset - 6 * d, 9f, Holo.LINE, align = Paint.Align.RIGHT, spacing = 0.16f)
     }
 
     private fun drawGrid(c: Canvas, w: Float, h: Float) {
@@ -482,7 +556,12 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         val n = min(favIcons.size, 8)
         favN = n
         if (n == 0) return
-        val base = if (lowPower || night) 0f else t * 3f
+        val nowMs = SystemClock.uptimeMillis()
+        if (lastOrbitMs > 0L && !lowPower && !night && !animationPaused && nowMs > orbitPauseUntil) {
+            orbitAngle = (orbitAngle + (nowMs - lastOrbitMs) * 0.003f) % 360f
+        }
+        lastOrbitMs = nowMs
+        val base = orbitAngle
         iconPaint.alpha = (255 * secA).toInt()
         for (i in 0 until n) {
             val a = Math.toRadians((base + i * 360f / n - 90f).toDouble())
@@ -499,6 +578,11 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             val ir = favR * 0.68f
             iconDst.set(x - ir, y - ir, x + ir, y + ir)
             c.drawBitmap(favIcons[i], null, iconDst, iconPaint)
+            val label = favLabels.getOrNull(i).orEmpty()
+            if (label.isNotEmpty()) {
+                val short = if (label.length > 10) label.take(9) + "…" else label
+                text(c, short, x, y + favR + 13 * d, 9f, Holo.SOFT, align = Paint.Align.CENTER)
+            }
         }
     }
 

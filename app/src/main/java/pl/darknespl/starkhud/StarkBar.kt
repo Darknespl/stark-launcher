@@ -105,12 +105,15 @@ class StarkBar(private val svc: AccessibilityService) {
 
     private val evalRunnable = Runnable { evaluate() }
 
-    fun evaluate() {
-        val want = prefs.globalBar &&
-            android.os.SystemClock.uptimeMillis() > shadeUntil &&
+    /** Shared visibility decision for StarkBar and edge-gesture overlays. */
+    fun overlayVisible(): Boolean =
+        android.os.SystemClock.uptimeMillis() > shadeUntil &&
             activePkg != svc.packageName &&
             svc.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE &&
             systemBarVisible()
+
+    fun evaluate() {
+        val want = (prefs.fullHud || prefs.globalBar) && overlayVisible()
         if (want) attach() else detach()
     }
 
@@ -174,6 +177,26 @@ class StarkBar(private val svc: AccessibilityService) {
     }
 
     private fun openShade() {
+        if (prefs.fullHud) {
+            shadeUntil = android.os.SystemClock.uptimeMillis() + 1200
+            detach()
+            val intent = Intent(svc, MainActivity::class.java)
+                .putExtra("open_panel", "shade")
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            try {
+                svc.startActivity(intent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        openSystemShade()
+    }
+
+    private fun openSystemShade() {
         shadeUntil = android.os.SystemClock.uptimeMillis() + 1200
         detach()
         svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
@@ -199,12 +222,22 @@ class StarkBar(private val svc: AccessibilityService) {
         private val dst = RectF()
         private val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         private val nowDate = Date()
-        private val iconFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+        private var iconFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+        private var iconFilterColor = Holo.CYAN
         private var downY = 0f
         private var fired = false
+        private val longPress = Runnable {
+            if (!fired) {
+                fired = true
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                openSystemShade()
+            }
+        }
 
         init {
             Holo.apply(prefs.theme)
+            contentDescription = "Pasek Starka. Stuknij, aby otworzyć panel kontrolny. Przytrzymaj, aby otworzyć panel systemowy."
+            isClickable = true
         }
 
         override fun performClick(): Boolean {
@@ -217,13 +250,20 @@ class StarkBar(private val svc: AccessibilityService) {
                 MotionEvent.ACTION_DOWN -> {
                     downY = e.rawY
                     fired = false
+                    main.postDelayed(longPress, 550L)
                 }
-                MotionEvent.ACTION_UP -> if (!fired) {
-                    fired = true
-                    openShade()
+                MotionEvent.ACTION_UP -> {
+                    main.removeCallbacks(longPress)
+                    if (!fired) {
+                        fired = true
+                        performClick()
+                        openShade()
+                    }
                 }
+                MotionEvent.ACTION_CANCEL -> main.removeCallbacks(longPress)
                 MotionEvent.ACTION_MOVE -> if (!fired && e.rawY - downY > 12 * d) {
                     fired = true
+                    main.removeCallbacks(longPress)
                     openShade()
                 }
             }
@@ -243,6 +283,11 @@ class StarkBar(private val svc: AccessibilityService) {
         }
 
         override fun onDraw(c: Canvas) {
+            Holo.apply(prefs.theme)
+            if (iconFilterColor != Holo.CYAN) {
+                iconFilterColor = Holo.CYAN
+                iconFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+            }
             val w = width.toFloat()
             val h = height.toFloat()
             p.style = Paint.Style.FILL
