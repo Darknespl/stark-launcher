@@ -19,6 +19,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
@@ -128,6 +133,31 @@
             android:screenOrientation="portrait"
             android:theme="@style/Hud" />
 
+
+        <activity
+            android:name=".LiveActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Hud"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".RadarActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Hud" />
+        <activity
+            android:name=".HologramActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Hud" />
+        <service
+            android:name=".SoundTriggerService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:label="Stark HUD – gdzie jest telefon" />
+        <receiver
+            android:name=".TaskReminderReceiver"
+            android:exported="false" />
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />

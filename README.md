@@ -1,11 +1,14 @@
 # Stark HUD
 
-Launcher w stylu J.A.R.V.I.S. dla Androida: HUD z głosem, terminal łączności
-(SMS), agent ułatwień dostępu, skaner dokumentów, tryb hełmu, automatyzacje,
-pamięć długoterminowa, poranny briefing, tarcza antyoszustwowa z ekranem
-i historią prób, streszczanie powiadomień, własne protokoły głosowe,
-automatyczne kopie ustawień i motywy zbroi (J.A.R.V.I.S., Mark 42,
-War Machine, Stealth, Hulkbuster, Mark III, F.R.I.D.A.Y.).
+Launcher w stylu J.A.R.V.I.S. dla Androida: HUD z głosem, Jarvis Live
+z kamerą, „Jarvis widzi ekran”, centrum dnia z zadaniami, pamięć i nawyki,
+terminal łączności (SMS), agent ułatwień dostępu, skaner dokumentów, tryb
+hełmu z napisami na żywo, radar okolicy, hologram Pepper’s ghost, sterowanie
+TV przez DIAL/Wake-on-LAN, automatyzacje, pamięć długoterminowa, briefing
+poranny i wieczorny, tarcza antyoszustwowa, streszczanie powiadomień, własne
+protokoły głosowe, widżety/foldery launchera, szyfrowane kopie ustawień
+i motywy zbroi (J.A.R.V.I.S., Mark 42, War Machine, Stealth, Hulkbuster,
+Mark III, F.R.I.D.A.Y.).
 
 **Tryb pełnego HUD-a** (Ustawienia → Wygląd albo komenda „pełny hud włącz”)
 robi ze Stark HUD dominujący interfejs po odblokowaniu telefonu:
@@ -26,6 +29,66 @@ Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
 > automatycznie w GitHub Actions, ale aplikacja nie jest jeszcze wydaniem
 > stabilnym w sensie produkcyjnym — testuj na własnym telefonie i trzymaj
 > zapasowy launcher.
+
+## Maksymalny pakiet po #56 — gdzie wejść
+
+- **Jarvis na żywo:** panel kontrolny → „JARVIS LIVE”, Ustawienia → Jarvis
+  na żywo albo komenda „jarvis live”. Prawdziwa sesja Gemini Live
+  (`BidiGenerateContent`) przez WebSocket: mikrofon 16 kHz PCM, odpowiedź
+  24 kHz PCM, transkrypcje, przerywanie Jarvisa w trakcie odpowiedzi,
+  status połączenia/słuchania/mówienia i przycisk STOP. Kamera jest osobno
+  włączana, pokazuje wyraźny wskaźnik i wysyła JPEG maks. 1 fps tylko podczas
+  sesji; przyciski „Co widzisz?”, „Przeczytaj to” i „Przetłumacz napis”
+  działają w tej samej sesji. Stark HUD nie zapisuje audio/wideo. Dostępność
+  modelu Live zależy od klucza/projektu Gemini; model można zmienić
+  w Ustawieniach (domyślnie `gemini-live-1`). Przy błędzie Live ekran oferuje
+  fallback do dotychczasowego trybu komend.
+- **Jarvis widzi ekran:** panel kontrolny → „WIDZI EKRAN” albo komendy
+  „streść to”, „przetłumacz to”, „odpowiedz mu”. Po starcie masz 6 sekund na
+  otwarcie docelowej aplikacji. Agent odczytuje tekst z ułatwień dostępu
+  i przygotowuje opcjonalny zrzut (Android 11+; okna zabezpieczone mogą go
+  blokować). Przed wysłaniem do Gemini zawsze widzisz zredagowany podgląd
+  i wybierasz: tekst, tekst+zrzut albo anulowanie. Odpowiedź jest wyłącznie
+  propozycją do edycji/skopiowania/udostępnienia — nigdy nie wysyła się sama.
+  Historia trzyma maks. 10 krótkich wyników, bez zrzutów, i da się ją wyczyścić.
+- **Pamięć i nawyki:** panel kontrolny → „PAMIĘĆ I NAWYKI”, komendy
+  „zapamiętaj, że…”, „co pamiętasz?”, „zapomnij <fakt>”. Ekran pozwala
+  dodawać/edytować/usuwać fakty, pokazuje lokalne podsumowanie i propozycje
+  automatyzacji po co najmniej 3 użyciach bezpiecznej komendy o tej samej
+  godzinie. Automatyzacja powstaje tylko po zatwierdzeniu. Uczenie można
+  wyłączyć, a historię nawyków usunąć; połączenia, SMS-y, agent i zakupy
+  nie są zapisywane jako nawyki.
+- **Centrum dnia:** panel kontrolny → „CENTRUM DNIA” albo komenda
+  „centrum dnia”. Łączy pogodę, kalendarz, zadania/przypomnienia lokalne,
+  powiadomienia i baterię. Zadania dodasz dotykiem albo głosowo:
+  „dodaj zadanie kupić mleko”, „przypomnij mi za 30 minut zadzwonić”.
+  Brak zgody na kalendarz/powiadomienia pokazuje status i przejście do
+  konfiguracji. Briefing poranny i wieczorny korzystają z centrum dnia.
+- **Studio launchera:** panel kontrolny → „STUDIO LAUNCHERA” albo komenda
+  „widżety”. Własne panele HUD, widżety Androida przez `AppWidgetHost`
+  (zgoda systemowa na każdy widżet), foldery aplikacji, przypięte aplikacje,
+  wyszukiwanie w szufladzie, porządkowanie orbity według użycia, style ikon
+  (oryginalne/HUD/mono/kontur), tapeta Starka na ekran główny i/lub blokady,
+  animacja startowa oraz tryb ograniczonych animacji. Przytrzymanie aplikacji
+  w szufladzie: orbita, przypnij, folder, ukryj, informacje, odinstaluj.
+- **Bezpieczeństwo:** panel kontrolny → „BEZPIECZEŃSTWO”. Opcjonalna blokada
+  pamięci/tarczy/bezpieczeństwa biometrią lub PIN-em urządzenia (domyślnie
+  wyłączona), automatyczne kopie szyfrowane Android Keystore, eksport/import
+  kopii z hasłem (AES-GCM + PBKDF2; stare JSON nadal działają), ekran
+  diagnostyki, ostatni błąd, eksport zredagowanego raportu i status podpisu.
+  Własny klucz release nie jest generowany ani commitowany; ekran pokazuje
+  bezpieczną ścieżkę migracji przez GitHub Secrets i jednorazową reinstalację.
+- **Efekty specjalne:** panel kontrolny → „EFEKTY SPECJALNE”.
+  Radar okolicy pokazuje kompas i miejsca z OpenStreetMap/Overpass
+  (© OpenStreetMap contributors, ODbL) tylko po zgodzie lokalizacji i kamery.
+  Napisy w hełmie tłumaczą mowę na polski (język wybierasz w hełmie/panelu;
+  mikrofon zatrzymuje się po wyłączeniu/wyjściu). Hologram Pepper’s ghost ma
+  cztery odbicia rdzenia, regulację jasności i bezpieczne wyjście.
+  Telewizor Hisense/VIDAA: wykrywanie SSDP, uruchamianie YouTube/Netflix
+  przez DIAL i Wake-on-LAN; bez prywatnych protokołów VIDAA i zgadywania PIN-u.
+  „Gdzie jest telefon” jest domyślnie wyłączone, wymaga podwójnego gwizdu
+  lub klaśnięcia, pokazuje stałe powiadomienie, ma kalibrację/test i działa
+  wyłącznie lokalnie.
 
 ## Wymagania
 
@@ -51,14 +114,16 @@ starszej wersji.
 
 | Uprawnienie | Funkcja |
 |---|---|
-| Mikrofon | komendy głosowe, rozmowa z Jarvisem |
-| Kamera | skaner, tryb hełmu, wizja AI |
+| Mikrofon | komendy, Jarvis Live, napisy w hełmie, opcjonalne wykrywanie gwizdu/klaskania |
+| Kamera | skaner, hełm, radar, kamera Jarvis Live po włączeniu |
 | SMS (odczyt/wysyłka) | terminal łączności |
 | Kontakty, telefon | dzwonienie i rozpoznawanie rozmówców |
-| Kalendarz | poranny briefing |
-| Lokalizacja | pogoda, parking |
-| Powiadomienia (dostęp) | pasek powiadomień Starka |
-| Ułatwienia dostępu (agent) | pasek w całym telefonie, automatyzacje |
+| Kalendarz | centrum dnia i briefingi |
+| Lokalizacja | pogoda, radar okolicy |
+| Powiadomienia (dostęp) | pasek Starka, streszczenia, tarcza |
+| Ułatwienia dostępu (agent) | pasek, gesty, agent, odczyt ekranu po potwierdzeniu |
+| Biometria | opcjonalna blokada wrażliwych paneli |
+| Wi-Fi multicast | wykrywanie telewizora SSDP/DIAL w sieci lokalnej |
 | Administrator urządzenia | blokada ekranu komendą |
 | Instalowanie aplikacji | aktualizacje z GitHuba |
 
@@ -71,9 +136,11 @@ sprawdź, co dokładnie zgłasza.
 - Klucz Gemini API jest przechowywany lokalnie na telefonie i nie jest
   dołączany do eksportu ustawień ani automatycznych kopii.
 - Automatyczne kopie ustawień zapisują się raz dziennie w prywatnym katalogu
-  aplikacji, z rotacją do 7 kopii. Nie zawierają klucza Gemini, raportów
-  awarii ani historii tarczy. Ostatnią kopię można przywrócić w Ustawieniach;
-  przed przywróceniem zapisywana jest kopia bezpieczeństwa bieżącego stanu.
+  aplikacji, są szyfrowane kluczem Android Keystore i mają rotację do 7 kopii.
+  Nie zawierają klucza Gemini, raportów awarii, historii tarczy/ekranu/nawyków
+  ani danych TV/widżetów. Kopie lokalne nie zadziałają po reinstalacji; do
+  przeniesienia ustawień służy eksport z hasłem. Stare kopie JSON są nadal
+  obsługiwane przy imporcie/przywracaniu.
 - Historia tarczy antyoszustwowej trzyma maksymalnie 30 wpisów, a linki
   i długie kody są w niej ukrywane. Komenda „test tarczy” pokazuje wynik
   na wymyślonej wiadomości i niczego nie wysyła.
@@ -84,8 +151,15 @@ sprawdź, co dokładnie zgłasza.
   i dzwonienie do kontaktu lub numeru — działają bez Gemini i sieci.
   Połączenie bezpośrednie wymaga potwierdzenia na ekranie.
 - Zapytania do Gemini (tekst, a przy wizji także zdjęcie) wysyłane są do
-  Google tylko, gdy korzystasz z funkcji AI w chmurze.
-- Pogoda pobierana jest z Open-Meteo.
+  Google tylko, gdy korzystasz z funkcji AI w chmurze. Jarvis Live strumieniuje
+  mikrofon, a po włączeniu kamery także klatki obrazu, wyłącznie podczas sesji.
+  „Jarvis widzi ekran” wymaga potwierdzenia podglądu przed każdym wysłaniem.
+- Pogoda pobierana jest z Open-Meteo. Radar pobiera miejsca z Overpass/
+  OpenStreetMap tylko po otwarciu radaru; wyniki są cache’owane w pamięci
+  procesu i ograniczone promieniem, bez ciągłego śledzenia.
+- Wykrywanie gwizdu/klaskania przetwarza dźwięk lokalnie i nie zapisuje PCM.
+- Sterowanie TV komunikuje się tylko z prywatnymi adresami IP w sieci lokalnej
+  przez SSDP/DIAL/Wake-on-LAN.
 - Kopia zapasowa aplikacji w chmurze jest wyłączona (`allowBackup=false`),
   żeby klucz API, notatki i pamięć Jarvisa nie trafiały do backupu.
 
@@ -106,8 +180,15 @@ też bez nich (fonty systemowe, brak gestów w warsztacie).
 
 - APK jest budowany jako **debug** i podpisywany wspólnym kluczem debug
   z repozytorium — dzięki temu aktualizacje instalują się na poprzednią
-  wersję, ale docelowo projekt powinien przejść na własny klucz release
-  trzymany poza repozytorium (sekret CI).
+  wersję. Gradle ma przygotowaną opcjonalną konfigurację release czytaną
+  z sekretów środowiskowych, ale workflow nadal buduje debug; aktywacja
+  własnego klucza wymaga sekretów GitHub Actions, zmiany workflow i jednorazowej
+  reinstalacji po eksporcie kopii z hasłem.
+- Gemini Live jest usługą preview i zależy od modelu/limitów klucza Gemini.
+  Sesja może zostać zakończona przez serwer; aplikacja pokazuje błąd po polsku
+  i oferuje tryb komend.
+- Pełny pilot Hisense/VIDAA nie jest obiecany: bez publicznego API i bez
+  modelu/wersji oprogramowania TV dostępne są tylko SSDP/DIAL/Wake-on-LAN.
 - `targetSdk` to 35 przy `compileSdk` 36.
 - Główny ekran (`MainActivity.kt`) jest duży; refaktoryzacja na mniejsze
   moduły jest w planie stabilizacji.

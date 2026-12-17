@@ -196,6 +196,62 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
             a.openProtocolsPanel()
         }
         root.addView(row10)
+        val row11 = row()
+        tile(row11, "CENTRUM\nDNIA") {
+            hide()
+            a.openDayCenterPanel()
+        }
+        tile(row11, "JARVIS\nLIVE") {
+            hide()
+            a.openLive()
+        }
+        tile(row11, "WIDZI\nEKRAN") {
+            hide()
+            a.openScreenPanel()
+        }
+        root.addView(row11)
+        val row12 = row()
+        tile(row12, "PAMIĘĆ\nI NAWYKI") {
+            hide()
+            a.openMemoryPanel()
+        }
+        tile(row12, "STUDIO\nLAUNCHERA") {
+            hide()
+            a.openLauncherPanel()
+        }
+        tile(row12, "BEZPIE-\nCZEŃSTWO") {
+            hide()
+            a.openSecurityPanel()
+        }
+        root.addView(row12)
+        val row13 = row()
+        tile(row13, "RADAR\nOKOLICY") {
+            hide()
+            a.openRadar()
+        }
+        tile(row13, "HOLOGRAM\nPIRAMIDA") {
+            hide()
+            a.openHologram()
+        }
+        tile(row13, "EFEKTY\nSPECJALNE") {
+            hide()
+            a.openEffectsPanel()
+        }
+        root.addView(row13)
+        val row14 = row()
+        tile(row14, "TELEWIZOR\nVIDAA") {
+            hide()
+            a.openTvPanel()
+        }
+        tile(row14, "GDZIE JEST\nTELEFON") {
+            hide()
+            a.openFindPhonePanel()
+        }
+        tile(row14, "ZADANIA") {
+            hide()
+            a.openDayCenterPanel()
+        }
+        root.addView(row14)
 
         root.addView(Holo.label(a, "JASNOŚĆ OKNA HUD", 11f, Holo.SOFT).apply {
             letterSpacing = 0.15f

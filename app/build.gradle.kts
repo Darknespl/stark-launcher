@@ -35,6 +35,29 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        // Optional future release signing. The current CI still builds the
+        // debug APK with the existing signature, so updates install over #56.
+        // A private key is never stored in this repository; CI would inject it
+        // from GitHub Secrets and point STARK_KEYSTORE_FILE at a temp file.
+        val releaseStore = System.getenv("STARK_KEYSTORE_FILE")
+        if (!releaseStore.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("STARK_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("STARK_KEY_ALIAS")
+                keyPassword = System.getenv("STARK_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
     lint {
         // Stage 2: existing findings are frozen in lint-baseline.xml;
         // new lint errors fail the build.
@@ -66,6 +89,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
 }

@@ -167,11 +167,26 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
     private fun buildChips(apps: List<AppEntry>) {
         chipRow.removeAllViews()
         val counts = apps.groupingBy { it.cat }.eachCount()
-        for (c in catOrder) {
-            val n = if (c == "WSZYSTKIE") apps.size else (counts[c] ?: 0)
+        val folders = MegaLogic.decodeFolders(a.prefs.folders)
+        val dynamic = ArrayList<Pair<String, String>>()
+        dynamic.add("WSZYSTKIE" to "WSZYSTKIE")
+        val pinnedCount = apps.count { it.key in a.prefs.pinnedApps }
+        if (pinnedCount > 0) dynamic.add("PRZYPIĘTE" to "★ PRZYPIĘTE")
+        for (folder in folders) dynamic.add("FOLDER:${folder.name}" to "▣ ${folder.name.uppercase(Locale.ROOT)}")
+        for (c in catOrder.drop(1)) dynamic.add(c to c)
+        for ((c, label) in dynamic) {
+            val n = when {
+                c == "WSZYSTKIE" -> apps.size
+                c == "PRZYPIĘTE" -> pinnedCount
+                c.startsWith("FOLDER:") -> {
+                    val folder = folders.firstOrNull { it.name == c.removePrefix("FOLDER:") }
+                    apps.count { it.key in (folder?.appKeys ?: emptyList()) }
+                }
+                else -> counts[c] ?: 0
+            }
             if (n == 0) continue
             val sel = c == cat
-            val chip = Holo.label(a, "$c  $n", 12f, if (sel) Holo.WHITE else Holo.SOFT).apply {
+            val chip = Holo.label(a, "$label  $n", 12f, if (sel) Holo.WHITE else Holo.SOFT).apply {
                 background = Holo.frame(a, if (sel) 0x44 else 0x0C, if (sel) Holo.CYAN else Holo.LINE)
                 setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7))
                 setOnClickListener {
@@ -196,7 +211,19 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
         val hidden = a.prefs.hidden
         val allVisible = a.apps.filter { it.key !in hidden }
         buildChips(allVisible)
-        val visible = if (q.isEmpty() && cat != "WSZYSTKIE") allVisible.filter { it.cat == cat } else allVisible
+        val visible = if (q.isNotEmpty() || cat == "WSZYSTKIE") {
+            allVisible
+        } else if (cat == "PRZYPIĘTE") {
+            val order = a.prefs.pinnedApps
+            allVisible.filter { it.key in order }.sortedBy { order.indexOf(it.key) }
+        } else if (cat.startsWith("FOLDER:")) {
+            val folder = MegaLogic.decodeFolders(a.prefs.folders)
+                .firstOrNull { it.name == cat.removePrefix("FOLDER:") }
+            val keys = folder?.appKeys ?: emptyList()
+            allVisible.filter { it.key in keys }.sortedBy { keys.indexOf(it.key) }
+        } else {
+            allVisible.filter { it.cat == cat }
+        }
         val out = ArrayList<Row>()
         headerPos.clear()
 
@@ -210,6 +237,23 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
             out.add(Row.Header(if (found.isEmpty()) "BRAK WYNIKÓW" else "WYNIKI: ${found.size}  (enter = otwórz pierwszą)"))
             found.chunked(COLS).forEach { out.add(Row.Apps(it)) }
         } else {
+            if (cat == "WSZYSTKIE") {
+                val pinnedOrder = a.prefs.pinnedApps
+                val pinned = visible.filter { it.key in pinnedOrder }.sortedBy { pinnedOrder.indexOf(it.key) }
+                if (pinned.isNotEmpty()) {
+                    headerPos["★"] = out.size
+                    out.add(Row.Header("★ PRZYPIĘTE"))
+                    pinned.chunked(COLS).forEach { out.add(Row.Apps(it)) }
+                }
+                for (folder in MegaLogic.decodeFolders(a.prefs.folders)) {
+                    val folderApps = visible.filter { it.key in folder.appKeys }
+                        .sortedBy { folder.appKeys.indexOf(it.key) }
+                    if (folderApps.isNotEmpty()) {
+                        out.add(Row.Header("▣ FOLDER: ${folder.name.uppercase(Locale.ROOT)}"))
+                        folderApps.chunked(COLS).forEach { out.add(Row.Apps(it)) }
+                    }
+                }
+            }
             val freq = if (cat != "WSZYSTKIE") emptyList() else visible.filter { a.prefs.count(it.key) > 0 }
                 .sortedByDescending { a.prefs.count(it.key) }
                 .take(8)
@@ -243,7 +287,7 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
         }
 
         footer.text = if (hidden.isEmpty()) {
-            "przytrzymaj ikonę: orbita / ukryj / odinstaluj"
+            "przytrzymaj ikonę: orbita / przypnij / folder / ukryj"
         } else {
             "przytrzymaj ikonę: opcje   |   ukryte: ${hidden.size} ›"
         }
@@ -275,7 +319,8 @@ class Drawer(private val a: MainActivity, private val host: FrameLayout) {
 
     private fun bindCell(cell: LinearLayout, app: AppEntry) {
         (cell.getChildAt(0) as ImageView).setImageBitmap(a.icons[app.key])
-        (cell.getChildAt(1) as TextView).text = app.label
+        (cell.getChildAt(1) as TextView).text =
+            if (app.key in a.prefs.pinnedApps) "★ " + app.label else app.label
         cell.setOnClickListener { a.launch(app) }
         cell.setOnLongClickListener {
             a.showAppMenu(app)

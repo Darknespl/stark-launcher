@@ -9,13 +9,15 @@ import java.util.Locale
 /**
  * Automatic, app-private settings backups.
  *
- * Files use the same JSON format as manual export/import. Prefs.exportJson()
- * excludes the Gemini key (plain and encrypted), crash data and anti-scam
- * history, so automatic copies never contain those values.
+ * New files are encrypted with an Android Keystore key and use a
+ * STARKHUD-LOCAL-1 prefix. They can only be restored on this installation.
+ * Plain JSON files from older versions remain readable. Prefs.exportJson()
+ * excludes secrets and privacy-sensitive history before encryption.
  */
 object SettingsBackup {
     private const val DIR_NAME = "settings-backups"
     private const val DAY_MS = 24L * 60L * 60L * 1000L
+    private const val LOCAL_PREFIX = "STARKHUD-LOCAL-1:"
 
     fun directory(ctx: Context): File = File(ctx.filesDir, DIR_NAME)
 
@@ -47,7 +49,7 @@ object SettingsBackup {
                 suffix++
             }
             val tmp = File(dir, target.name + ".tmp")
-            tmp.writeText(prefs.exportJson(), Charsets.UTF_8)
+            tmp.writeText(LOCAL_PREFIX + SecureKey.encrypt(prefs.exportJson()), Charsets.UTF_8)
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = false)
                 tmp.delete()
@@ -75,9 +77,17 @@ object SettingsBackup {
     fun restoreLatest(ctx: Context, prefs: Prefs): String? {
         val file = latest(ctx) ?: return null
         return try {
+            val raw = file.readText(Charsets.UTF_8)
+            val json = if (raw.startsWith(LOCAL_PREFIX)) {
+                SecureKey.decrypt(raw.removePrefix(LOCAL_PREFIX)).ifEmpty {
+                    throw IllegalStateException("local backup cannot be decrypted")
+                }
+            } else {
+                raw // compatibility with plain backups from #56 and older
+            }
             // Keep a fresh safety copy of the current state before replacing it.
             create(ctx, prefs)
-            prefs.importJson(file.readText(Charsets.UTF_8))
+            prefs.importJson(json)
             file.name
         } catch (_: Exception) {
             null
