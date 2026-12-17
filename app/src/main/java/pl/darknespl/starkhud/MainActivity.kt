@@ -60,6 +60,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +139,7 @@ class MainActivity : Activity(), HudView.Listener {
     private var screenWasOff = true
     private var lastWeather = 0L
     private var favApps: List<AppEntry> = emptyList()
+    private val appLoadGeneration = AtomicInteger(0)
     private var sensorManager: SensorManager? = null
     private val pl = Locale("pl", "PL")
 
@@ -755,7 +757,20 @@ class MainActivity : Activity(), HudView.Listener {
         hud.reducedMotion = enabled
         say(if (enabled) "Ograniczone animacje włączone, sir." else "Pełne animacje włączone, sir.", true)
     }
-    fun reloadAppsForIcons() = loadApps()
+    fun reloadAppsForIcons() {
+        // Drop bitmaps rendered in the previous style immediately; the orbit,
+        // drawer (including folders/pins) and both Stark bars then re-render
+        // from the new style without needing a data clear or restart.
+        icons = emptyMap()
+        if (::hud.isInitialized) {
+            hud.barIconStyle = prefs.iconStyle
+            refreshFavorites()
+            hud.invalidate()
+        }
+        if (::drawer.isInitialized && drawer.isShown) drawer.rebuild()
+        AgentService.instance?.refreshOverlays()
+        loadApps()
+    }
     fun startWidgetHost() { try { widgetHost.startListening() } catch (_: Exception) {} }
     fun stopWidgetHost() { try { widgetHost.stopListening() } catch (_: Exception) {} }
 
@@ -986,6 +1001,7 @@ class MainActivity : Activity(), HudView.Listener {
             }
         }
         hud.barCount = items.size
+        hud.barIconStyle = prefs.iconStyle
         hud.barIcons = items.distinctBy { it.pkg }.mapNotNull { it.icon }.take(7)
         hud.invalidate()
     }
@@ -1037,6 +1053,8 @@ class MainActivity : Activity(), HudView.Listener {
     // ---------- apps ----------
 
     private fun loadApps() {
+        val generation = appLoadGeneration.incrementAndGet()
+        val iconStyle = prefs.iconStyle
         Thread {
             val pm = packageManager
             val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -1059,17 +1077,20 @@ class MainActivity : Activity(), HudView.Listener {
             val iconMap = HashMap<String, Bitmap>()
             for ((app, icon) in found) {
                 iconMap[app.key] = try {
-                    Icons.render(icon, app.label, iconSize, prefs.iconStyle, Holo.CYAN)
+                    Icons.render(icon, app.label, iconSize, iconStyle, Holo.CYAN)
                 } catch (_: Exception) {
-                    Icons.render(null, app.label, iconSize, prefs.iconStyle, Holo.CYAN)
+                    Icons.render(null, app.label, iconSize, iconStyle, Holo.CYAN)
                 }
             }
             runOnUiThread {
+                // A slower load started before a style change must not restore
+                // bitmaps rendered in the old style.
+                if (generation != appLoadGeneration.get()) return@runOnUiThread
                 apps = list
                 icons = iconMap
                 if (!prefs.hasFavorites()) prefs.favorites = defaultFavorites()
                 refreshFavorites()
-                if (drawer.isShown) drawer.rebuild()
+                if (::drawer.isInitialized && drawer.isShown) drawer.rebuild()
             }
         }.start()
     }

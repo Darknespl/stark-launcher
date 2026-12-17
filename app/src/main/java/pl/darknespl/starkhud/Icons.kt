@@ -28,7 +28,7 @@ object Icons {
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val normalized = style.lowercase(Locale.ROOT)
+        val normalized = MegaLogic.normalizeIconStyle(style)
         if (normalized == "hud" || d == null) {
             drawHud(canvas, d, label, size, accent)
             return bitmap

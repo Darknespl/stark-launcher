@@ -68,7 +68,8 @@ Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
   „widżety”. Własne panele HUD, widżety Androida przez `AppWidgetHost`
   (zgoda systemowa na każdy widżet), foldery aplikacji, przypięte aplikacje,
   wyszukiwanie w szufladzie, porządkowanie orbity według użycia, style ikon
-  (oryginalne/HUD/mono/kontur), tapeta Starka na ekran główny i/lub blokady,
+  (domyślnie HUD; do wyboru oryginalne/HUD/mono/kontur), tapeta Starka na
+  ekran główny i/lub blokady,
   animacja startowa oraz tryb ograniczonych animacji. Przytrzymanie aplikacji
   w szufladzie: orbita, przypnij, folder, ukryj, informacje, odinstaluj.
 - **Bezpieczeństwo:** panel kontrolny → „BEZPIECZEŃSTWO”. Opcjonalna blokada

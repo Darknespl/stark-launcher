@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
@@ -222,8 +224,10 @@ class StarkBar(private val svc: AccessibilityService) {
         private val dst = RectF()
         private val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         private val nowDate = Date()
-        private var iconFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+        private var iconFilter: android.graphics.ColorFilter? =
+            PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
         private var iconFilterColor = Holo.CYAN
+        private var iconFilterStyle = ""
         private var downY = 0f
         private var fired = false
         private val longPress = Runnable {
@@ -284,9 +288,15 @@ class StarkBar(private val svc: AccessibilityService) {
 
         override fun onDraw(c: Canvas) {
             Holo.apply(prefs.theme)
-            if (iconFilterColor != Holo.CYAN) {
+            val style = prefs.iconStyle
+            if (iconFilterColor != Holo.CYAN || iconFilterStyle != style) {
                 iconFilterColor = Holo.CYAN
-                iconFilter = PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+                iconFilterStyle = style
+                iconFilter = when (style) {
+                    "hud" -> PorterDuffColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
+                    "mono" -> ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                    else -> null // oryginalne / kontur keep their own colours
+                }
             }
             val w = width.toFloat()
             val h = height.toFloat()

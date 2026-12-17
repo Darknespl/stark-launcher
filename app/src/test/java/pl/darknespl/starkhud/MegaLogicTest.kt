@@ -99,6 +99,17 @@ class MegaLogicTest {
         assertEquals(folders, MegaLogic.decodeFolders(MegaLogic.encodeFolders(folders)))
         assertEquals("hud", MegaLogic.nextIconStyle("oryginalne"))
         assertEquals("oryginalne", MegaLogic.nextIconStyle("kontur"))
+        // #66 regression: no conscious choice means the pre-#66 HUD style.
+        assertEquals("hud", MegaLogic.resolveIconStyle(null, explicit = false, migrationVersion = 0))
+        assertEquals("hud", MegaLogic.resolveIconStyle("oryginalne", explicit = false, migrationVersion = 0))
+        // A conscious choice made after the fix is preserved, including originals.
+        assertEquals("oryginalne", MegaLogic.resolveIconStyle("oryginalne", explicit = true, migrationVersion = 1))
+        assertEquals("mono", MegaLogic.resolveIconStyle("mono", explicit = true, migrationVersion = 1))
+        // Migrated default stays HUD; invalid values never fall back to system icons.
+        assertEquals("hud", MegaLogic.resolveIconStyle("hud", explicit = false, migrationVersion = 1))
+        assertEquals("hud", MegaLogic.normalizeIconStyle(null))
+        assertEquals("hud", MegaLogic.normalizeIconStyle("nieznany"))
+        assertEquals("kontur", MegaLogic.normalizeIconStyle(" KONTUR "))
     }
 
     @Test
