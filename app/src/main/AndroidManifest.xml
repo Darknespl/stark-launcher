@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -50,6 +51,7 @@
         android:theme="@style/Hud"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        tools:targetApi="31"
         android:fullBackupContent="false"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
@@ -154,6 +156,7 @@
             android:name=".SoundTriggerService"
             android:exported="false"
             android:foregroundServiceType="microphone"
+            tools:targetApi="30"
             android:label="Stark HUD – gdzie jest telefon" />
         <receiver
             android:name=".TaskReminderReceiver"

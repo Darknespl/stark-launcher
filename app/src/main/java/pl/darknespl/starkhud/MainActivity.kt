@@ -217,7 +217,9 @@ class MainActivity : Activity(), HudView.Listener {
                 null
             }
             val name = try {
-                dev?.name ?: ""
+                if (Build.VERSION.SDK_INT >= 31 &&
+                    c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                ) "" else dev?.name ?: ""
             } catch (_: SecurityException) {
                 ""
             }
@@ -825,6 +827,9 @@ class MainActivity : Activity(), HudView.Listener {
     fun batteryLabel(): String = "${hud.battery}%" + if (hud.charging) " ⚡" else ""
 
     fun bluetoothLabel(): String {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) return "USTAWIENIA"
         return try {
             @Suppress("DEPRECATION")
             val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
@@ -2016,7 +2021,11 @@ class MainActivity : Activity(), HudView.Listener {
                     .setNegativeButton("Pomiń") { _, _ -> onboard(5) }
             }
             1 -> {
-                val rm = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java) else null
+                if (Build.VERSION.SDK_INT < 29) {
+                    onboard(2)
+                    return
+                }
+                val rm = getSystemService(RoleManager::class.java)
                 if (rm == null || rm.isRoleHeld(RoleManager.ROLE_HOME)) {
                     onboard(2)
                     return
@@ -3086,7 +3095,9 @@ class MainActivity : Activity(), HudView.Listener {
     }
 
     private fun notifyUser(title: String, text: String) {
-        if (Build.VERSION.SDK_INT >= 33 && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         val pi = android.app.PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT

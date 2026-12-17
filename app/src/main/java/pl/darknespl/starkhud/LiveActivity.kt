@@ -404,6 +404,10 @@ class LiveActivity : ComponentActivity() {
     }
 
     private fun startAudio() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            setStatus("BRAK ZGODY NA MIKROFON.")
+            return
+        }
         startPlayer()
         if (recording.get()) return
         val minBuffer = AudioRecord.getMinBufferSize(
@@ -572,6 +576,10 @@ class LiveActivity : ComponentActivity() {
 
     private fun startCamera() {
         if (cameraOn) return
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+            return
+        }
         try {
             val controller = LifecycleCameraController(this)
             controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA

@@ -151,6 +151,10 @@ class RadarActivity : ComponentActivity(), SensorEventListener {
 
     private fun startCamera() {
         if (controller != null) return
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            status.text = "BRAK ZGODY NA KAMERĘ — radar nie może pokazać obrazu."
+            return
+        }
         try {
             val c = LifecycleCameraController(this)
             c.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
@@ -163,7 +167,9 @@ class RadarActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun updateLocationAndFetch() {
-        if (!hasLocationPermission()) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) return
         val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
         var best: Location? = null

@@ -308,6 +308,7 @@ class HelmetActivity : ComponentActivity(), SensorEventListener {
 
     private fun startRecognizer() {
         if (!captionsOn || !resumedForCaptions || isDestroyed) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         stopRecognizer()
         val speech = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer = speech
@@ -486,6 +487,7 @@ class HelmetActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun startCamera() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         val c = LifecycleCameraController(this)
         c.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
         c.bindToLifecycle(this)

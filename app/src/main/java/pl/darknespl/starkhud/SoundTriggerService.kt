@@ -150,7 +150,7 @@ class SoundTriggerService : Service() {
             setOngoing(true)
             addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this@SoundTriggerService, android.R.drawable.ic_menu_close_clear_cancel), "STOP", stop).build())
         }.build()
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 30) {
             startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
             startForeground(NOTIF_ID, notification)

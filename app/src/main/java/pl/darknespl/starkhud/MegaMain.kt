@@ -68,6 +68,9 @@ class TaskReminderReceiver : BroadcastReceiver() {
             setContentIntent(open)
             setAutoCancel(true)
         }.build()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         try {
             manager.notify((id % Int.MAX_VALUE).toInt(), notification)
         } catch (_: SecurityException) {
