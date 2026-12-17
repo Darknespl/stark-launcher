@@ -635,7 +635,7 @@ fun MainActivity.pickAndroidWidget() {
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, options)
                 try {
                     @Suppress("DEPRECATION")
-                    startActivityForResult(intent, REQ_WIDGET_BIND)
+                    startActivityForResult(intent, MainActivity.REQ_WIDGET_BIND)
                 } catch (_: Exception) {
                     try { widgetHost.deleteAppWidgetId(id) } catch (_: Exception) {
                     }
@@ -654,7 +654,7 @@ fun MainActivity.finishWidgetSetup(id: Int) {
     if (info?.configure != null) {
         pendingWidgetId = id
         try {
-            widgetHost.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_WIDGET_CONFIGURE, null)
+            widgetHost.startAppWidgetConfigureActivityForResult(this, id, 0, MainActivity.REQ_WIDGET_CONFIGURE, null)
             return
         } catch (_: Exception) {
             // Some providers expose a broken configure activity; keep the widget.
@@ -1334,7 +1334,7 @@ fun MainActivity.requestFindPhoneMic() {
     if (hasPerm(Manifest.permission.RECORD_AUDIO)) {
         say("Mikrofon jest już udostępniony, sir.", true)
     } else {
-        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_FIND_PHONE_MIC)
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MainActivity.REQ_FIND_PHONE_MIC)
     }
 }
 
@@ -1342,7 +1342,7 @@ fun MainActivity.toggleFindPhone(done: () -> Unit) {
     if (SoundTriggerService.running) {
         SoundTriggerService.stop(this)
         say("Nasłuch „gdzie jest telefon” wyłączony, sir.", true)
-        Handler(Looper.getMainLooper()).postDelayed(done, 350)
+        Handler(Looper.getMainLooper()).postDelayed({ done() }, 350L)
         return
     }
     if (!hasPerm(Manifest.permission.RECORD_AUDIO)) {
@@ -1358,7 +1358,7 @@ fun MainActivity.toggleFindPhone(done: () -> Unit) {
         .setPositiveButton("Włącz") { _, _ ->
             SoundTriggerService.start(this)
             say("Nasłuch aktywny. Zagwiżdż lub zaklaszcz dwa razy, sir.", true)
-            Handler(Looper.getMainLooper()).postDelayed(done, 500)
+            Handler(Looper.getMainLooper()).postDelayed({ done() }, 500L)
         }
         .setNegativeButton("Anuluj", null)
         .show()
@@ -1391,7 +1391,7 @@ fun MainActivity.calibrateFindPhone(done: () -> Unit) {
     }
     SoundTriggerService.start(this, SoundTriggerService.ACTION_CALIBRATE)
     say("Kalibracja: zachowaj ciszę przez pięć sekund, sir.", true)
-    Handler(Looper.getMainLooper()).postDelayed(done, 5_500)
+    Handler(Looper.getMainLooper()).postDelayed({ done() }, 5_500L)
 }
 
 fun MainActivity.testFindPhoneAlarm() {

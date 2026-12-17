@@ -93,6 +93,7 @@ abstract class HudPanel(
     open fun onHide() {}
 
     fun show() {
+        onShow()
         refresh()
         host.visibility = View.VISIBLE
         if (a.prefs.reducedMotion) {
@@ -111,7 +112,6 @@ abstract class HudPanel(
                 .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
                 .setDuration(300).start()
         }
-        onShow()
         a.onPanelVisibilityChanged()
     }
 

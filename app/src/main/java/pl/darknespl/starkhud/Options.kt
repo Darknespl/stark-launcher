@@ -83,7 +83,7 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         row("Motyw zbroi", Holo.theme.name) { a.nextTheme() }
         row("Ukryj pasek stanu", onOff(p.hideStatusBar)) {
             p.hideStatusBar = !p.hideStatusBar
-            a.applyStatusBar(p.hideStatusBar)
+            a.applySystemBars(p.fullHud, p.hideStatusBar)
         }
         row("Tryb nocny", when (p.nightMode) { "on" -> "WŁ."; "off" -> "WYŁ."; else -> "AUTO" }) { a.cycleNight() }
         row("Edytuj orbitę", "›") {

@@ -339,8 +339,8 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putBoolean("biometricLock", v).apply()
 
     var lastCrashAt: Long
-        get() = p.getLong("lastCrashAt", "parking", 0L)
-        set(v) = p.edit().putLong("lastCrashAt", "parking", v).apply()
+        get() = p.getLong("lastCrashAt", 0L)
+        set(v) = p.edit().putLong("lastCrashAt", v).apply()
 
     var tvMac: String
         get() = p.getString("tvMac", "") ?: ""
