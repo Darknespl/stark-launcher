@@ -376,9 +376,33 @@ object MegaLogic {
     }
 
     val ICON_STYLES = listOf("oryginalne", "hud", "mono", "kontur")
+
+    /** Pre-#66 Stark HUD always drew themed HUD glyphs, so that stays the default. */
+    const val DEFAULT_ICON_STYLE = "hud"
+    const val ICON_STYLE_MIGRATION_VERSION = 1
+
+    fun normalizeIconStyle(raw: String?): String {
+        val normalized = raw?.trim()?.lowercase(Locale.ROOT)
+        return if (normalized in ICON_STYLES) normalized!! else DEFAULT_ICON_STYLE
+    }
+
+    /**
+     * #66 introduced icon styles with "oryginalne" as the implicit default, which
+     * silently replaced the themed icons for users who had never chosen a style.
+     * A stored value from before the explicit-choice marker existed is therefore
+     * not trusted as a conscious choice: migration restores HUD once. After the
+     * user picks a style in Launcher Studio, [explicit] is set and that choice
+     * (including "oryginalne") is preserved across restarts and updates.
+     */
+    fun resolveIconStyle(stored: String?, explicit: Boolean, migrationVersion: Int): String = when {
+        explicit -> normalizeIconStyle(stored)
+        migrationVersion >= ICON_STYLE_MIGRATION_VERSION -> normalizeIconStyle(stored)
+        else -> DEFAULT_ICON_STYLE
+    }
+
     fun nextIconStyle(current: String): String {
-        val i = ICON_STYLES.indexOf(current.lowercase(Locale.ROOT))
-        return ICON_STYLES[(if (i < 0) 0 else i + 1) % ICON_STYLES.size]
+        val i = ICON_STYLES.indexOf(normalizeIconStyle(current))
+        return ICON_STYLES[(i + 1) % ICON_STYLES.size]
     }
 
     // ---------- radar / POI geometry ----------

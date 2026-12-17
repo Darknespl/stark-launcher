@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -52,11 +54,13 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     /** Notification icons for the Stark status bar (drawn tinted). */
     var barIcons: List<android.graphics.Bitmap> = emptyList()
     var barCount = 0
+    var barIconStyle: String = MegaLogic.DEFAULT_ICON_STYLE
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val barDst = android.graphics.RectF()
     private val nowDate = Date()
     private var barFilterAlpha = -1f
-    private var barFilter: android.graphics.PorterDuffColorFilter? = null
+    private var barFilterStyle = ""
+    private var barFilter: android.graphics.ColorFilter? = null
     var charging = false
     var ramUsed = 0f
     var ramTotal = 0f
@@ -327,35 +331,6 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         val blink = if ((t * 2).toInt() % 2 == 0) Holo.CYAN else Holo.LINE
         solid.color = col(blink)
         canvas.drawCircle(left + 3 * d, y - 4 * d, 3 * d, solid)
-        if (barCount > 0) {
-            if (barFilterAlpha != flickA) {
-                barFilterAlpha = flickA
-                barFilter = android.graphics.PorterDuffColorFilter(col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN)
-            }
-            barPaint.colorFilter = barFilter
-            val sz = 15 * d
-            var ix = left + 12 * d
-            for (b in barIcons.take(7)) {
-                barDst.set(ix, y - sz + 1 * d, ix + sz, y + 1 * d)
-                canvas.drawBitmap(b, null, barDst, barPaint)
-                ix += sz + 7 * d
-            }
-            val more = barCount - minOf(7, barIcons.size)
-            text(canvas, if (more > 0) "+$more" else "", ix, y, 11f, Holo.CYAN, face = Fonts.display)
-        } else {
-            val status = if (fullHud) {
-                nowDate.time = System.currentTimeMillis()
-                listOf(timeFmt.format(nowDate), networkLabel, soundLabel)
-                    .filter { it.isNotBlank() }.joinToString("  ·  ")
-            } else {
-                "J.A.R.V.I.S.  //  ONLINE"
-            }
-            text(canvas, status, left + 12 * d, y, 11f, Holo.SOFT, spacing = 0.08f)
-        }
-        if (fullHud && barCount > 0) {
-            val status = listOf(networkLabel, soundLabel).filter { it.isNotBlank() }.joinToString(" · ")
-            text(canvas, status, w / 2f, y, 10f, Holo.SOFT, align = Paint.Align.CENTER, spacing = 0.08f)
-        }
         val mode = when {
             lowPower -> "OSZCZĘDZANIE"
             night -> "TRYB NOCNY"
@@ -365,9 +340,76 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             charging -> "ZASILANIE"
             else -> markLabel
         }
-        text(canvas, mode, w - left, y, 10f, if (lowPower) Holo.AMBER else Holo.LINE, align = Paint.Align.RIGHT, spacing = 0.12f)
         val modeW = measure(mode, 10f, Fonts.label, 0.12f)
         val batTxt = "$battery%" + if (charging) " ⚡" else ""
+        val batW = measure(batTxt, 11f, Fonts.display)
+        val rightLimit = w - left - modeW - 14 * d - batW - 12 * d
+        var contentEnd = left + 12 * d
+        if (barCount > 0) {
+            val style = MegaLogic.normalizeIconStyle(barIconStyle)
+            if (barFilterAlpha != flickA || barFilterStyle != style) {
+                barFilterAlpha = flickA
+                barFilterStyle = style
+                barFilter = when (style) {
+                    "hud" -> android.graphics.PorterDuffColorFilter(
+                        col(Holo.CYAN, flickA), android.graphics.PorterDuff.Mode.SRC_IN
+                    )
+                    "mono" -> ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                    else -> null // oryginalne / kontur keep their own colours
+                }
+            }
+            barPaint.colorFilter = barFilter
+            barPaint.alpha = if (style == "hud") 255 else (255 * flickA).toInt().coerceIn(0, 255)
+            val sz = 15 * d
+            val gap = 7 * d
+            val maxIcons = 5
+            val availableIcons = minOf(maxIcons, barIcons.size)
+            var shown = 0
+            var ix = left + 12 * d
+            while (shown < availableIcons) {
+                val remaining = barCount - (shown + 1)
+                val moreW = if (remaining > 0) measure("+$remaining", 11f, Fonts.display) + 4 * d else 0f
+                if (ix + sz + moreW > rightLimit) break
+                barDst.set(ix, y - sz + 1 * d, ix + sz, y + 1 * d)
+                canvas.drawBitmap(barIcons[shown], null, barDst, barPaint)
+                ix += sz + gap
+                shown++
+            }
+            val more = barCount - shown
+            if (more > 0 && ix + measure("+$more", 11f, Fonts.display) <= rightLimit) {
+                text(canvas, "+$more", ix, y, 11f, Holo.CYAN, face = Fonts.display)
+                ix += measure("+$more", 11f, Fonts.display) + gap
+            }
+            contentEnd = ix
+        }
+        val statusCandidates = if (fullHud) {
+            nowDate.time = System.currentTimeMillis()
+            val time = timeFmt.format(nowDate)
+            if (barCount > 0) {
+                listOf(
+                    listOf(networkLabel, soundLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                    networkLabel,
+                    soundLabel
+                )
+            } else {
+                listOf(
+                    listOf(time, networkLabel, soundLabel).filter { it.isNotBlank() }.joinToString("  ·  "),
+                    listOf(time, networkLabel).filter { it.isNotBlank() }.joinToString("  ·  "),
+                    time
+                )
+            }
+        } else {
+            listOf("J.A.R.V.I.S.  //  ONLINE", "J.A.R.V.I.S.")
+        }
+        val statusSize = if (barCount > 0) 10f else 11f
+        val statusX = contentEnd + if (barCount > 0) 5 * d else 0f
+        val status = statusCandidates.firstOrNull {
+            it.isNotBlank() && statusX + measure(it, statusSize, Fonts.label, 0.08f) <= rightLimit
+        }
+        if (status != null) {
+            text(canvas, status, statusX, y, statusSize, Holo.SOFT, spacing = 0.08f)
+        }
+        text(canvas, mode, w - left, y, 10f, if (lowPower) Holo.AMBER else Holo.LINE, align = Paint.Align.RIGHT, spacing = 0.12f)
         text(canvas, batTxt, w - left - modeW - 14 * d, y, 11f, if (battery in 1..15) Holo.WARN else Holo.WHITE, face = Fonts.display, align = Paint.Align.RIGHT)
         solid.color = col(Holo.withAlpha(Holo.CYAN, 0x44))
         canvas.drawRect(left, y + 8 * d, w - left, y + 8 * d + 1f, solid)
@@ -401,14 +443,23 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         val bw = (w - 2 * left - 2 * gap) / 3f
         val bh = 62 * d
         val titles = arrayOf("POGODA", "KROKI", "SIEĆ")
-        val values = arrayOf(weatherTemp, steps, notifCount)
+        val networkValue = if (notifCount == "MOBILNE") "MOBILNA" else notifCount
+        val values = arrayOf(weatherTemp, steps, networkValue)
         val subs = arrayOf(weatherDesc, stepsSub, notifSub)
         for (i in 0 until 3) {
             val bx = left + i * (bw + gap)
             boxes[i].set(bx, y, bx + bw, y + bh)
             panel(canvas, boxes[i])
             text(canvas, titles[i], bx + 10 * d, y + 17 * d, 10f, Holo.SOFT, spacing = 0.15f)
-            text(canvas, fit(values[i], bw - 20 * d, 17f, Fonts.display), bx + 10 * d, y + 39 * d, 17f, Holo.WHITE, face = Fonts.display)
+            var valueSize = 17f
+            while (valueSize > 11f && measure(values[i], valueSize, Fonts.display) > bw - 20 * d) {
+                valueSize -= 1f
+            }
+            text(
+                canvas,
+                fit(values[i], bw - 20 * d, valueSize, Fonts.display),
+                bx + 10 * d, y + 39 * d, valueSize, Holo.WHITE, face = Fonts.display
+            )
             text(canvas, fit(subs[i], bw - 20 * d, 11f, Fonts.label), bx + 10 * d, y + 54 * d, 11f, Holo.SOFT)
         }
         y += bh
@@ -587,8 +638,16 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             c.drawBitmap(favIcons[i], null, iconDst, iconPaint)
             val label = favLabels.getOrNull(i).orEmpty()
             if (label.isNotEmpty()) {
-                val short = if (label.length > 10) label.take(9) + "…" else label
-                text(c, short, x, y + favR + 13 * d, 9f, Holo.SOFT, align = Paint.Align.CENTER)
+                val short = fit(label, 68 * d, 9f, Fonts.label)
+                val labelW = measure(short, 9f, Fonts.label)
+                val labelY = y + favR + 15 * d
+                // A dark plate keeps labels readable where orbit rings pass behind them.
+                solid.color = col(Holo.withAlpha(Holo.BG, 0xD9))
+                c.drawRoundRect(
+                    RectF(x - labelW / 2f - 5 * d, labelY - 10 * d, x + labelW / 2f + 5 * d, labelY + 4 * d),
+                    4 * d, 4 * d, solid
+                )
+                text(c, short, x, labelY, 9f, Holo.WHITE, align = Paint.Align.CENTER)
             }
         }
     }

@@ -319,8 +319,28 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putString("pinnedApps", v.distinct().take(24).joinToString("|")).apply()
 
     var iconStyle: String
-        get() = p.getString("iconStyle", "oryginalne") ?: "oryginalne"
-        set(v) = p.edit().putString("iconStyle", v).apply()
+        get() {
+            val stored = if (p.contains("iconStyle")) p.getString("iconStyle", null) else null
+            val explicit = p.getBoolean("iconStyleExplicit", false)
+            val version = p.getInt("iconStyleVersion", 0)
+            val resolved = MegaLogic.resolveIconStyle(stored, explicit, version)
+            if (version < MegaLogic.ICON_STYLE_MIGRATION_VERSION || stored != resolved) {
+                // One-time repair for the #66 regression. The explicit flag is
+                // left untouched, so a later conscious choice is never undone.
+                p.edit()
+                    .putString("iconStyle", resolved)
+                    .putInt("iconStyleVersion", MegaLogic.ICON_STYLE_MIGRATION_VERSION)
+                    .apply()
+            }
+            return resolved
+        }
+        set(v) {
+            p.edit()
+                .putString("iconStyle", MegaLogic.normalizeIconStyle(v))
+                .putBoolean("iconStyleExplicit", true)
+                .putInt("iconStyleVersion", MegaLogic.ICON_STYLE_MIGRATION_VERSION)
+                .apply()
+        }
 
     var reducedMotion: Boolean
         get() = p.getBoolean("reducedMotion", false)
