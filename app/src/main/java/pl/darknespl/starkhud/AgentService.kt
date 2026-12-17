@@ -1,12 +1,16 @@
 package pl.darknespl.starkhud
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,10 +18,12 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.util.Base64
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
 import java.text.Normalizer
 import java.util.Locale
@@ -131,6 +137,86 @@ class AgentService : AccessibilityService() {
         cancelled = true
         approved = false
         latch?.countDown()
+    }
+
+
+    data class VisibleScreen(val packageName: String, val text: String)
+
+    /**
+     * Reads only text already exposed through Android accessibility.
+     * Password fields are skipped. The caller must redact and ask the user
+     * before sending anything to Gemini.
+     */
+    fun visibleScreenText(): VisibleScreen {
+        val root = rootInActiveWindow ?: return VisibleScreen("", "")
+        val lines = LinkedHashSet<String>()
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 40 || lines.size >= 220) return
+            if (!node.isVisibleToUser || node.isPassword) return
+            val label = nodeLabel(node).replace(Regex("\\s+"), " ").trim()
+            if (label.length >= 2) lines.add(label.take(500))
+            for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        return VisibleScreen(root.packageName?.toString().orEmpty(), lines.joinToString("\n"))
+    }
+
+    /**
+     * Optional screenshot for screen understanding. Android 11+ only and
+     * only when the accessibility service declares canTakeScreenshot.
+     * Secure windows fail by design; that protection is not bypassed.
+     */
+    @SuppressLint("NewApi")
+    fun takeScreenJpegBase64(callback: (String?, String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) {
+            callback(null, "Zrzut ekranu wymaga Androida 11 lub nowszego.")
+            return
+        }
+        try {
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                mainExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        Thread {
+                            try {
+                                val hardware = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                                    ?: throw IllegalStateException("empty screenshot")
+                                val copy = hardware.copy(Bitmap.Config.ARGB_8888, false)
+                                hardware.recycle()
+                                val scale = minOf(1f, 1024f / maxOf(copy.width, copy.height).toFloat())
+                                val bmp = if (scale < 1f) {
+                                    val m = Matrix().apply { postScale(scale, scale) }
+                                    Bitmap.createBitmap(copy, 0, 0, copy.width, copy.height, m, true)
+                                } else copy
+                                val out = ByteArrayOutputStream()
+                                bmp.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                                if (bmp !== copy) bmp.recycle()
+                                copy.recycle()
+                                val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                                main.post { callback(encoded, null) }
+                            } catch (e: Exception) {
+                                main.post { callback(null, "Nie udało się przygotować zrzutu ekranu.") }
+                            } finally {
+                                try { result.hardwareBuffer.close() } catch (_: Exception) {}
+                            }
+                        }.start()
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        val msg = when (errorCode) {
+                            ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> "Ta aplikacja blokuje zrzuty ekranu (okno zabezpieczone)."
+                            ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "Poczekaj chwilę przed kolejnym zrzutem ekranu."
+                            ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS -> "Agent nie ma dostępu do zrzutu ekranu. Włącz go ponownie w ułatwieniach dostępu."
+                            else -> "Android odmówił zrzutu ekranu (kod $errorCode)."
+                        }
+                        callback(null, msg)
+                    }
+                }
+            )
+        } catch (_: Exception) {
+            callback(null, "Nie udało się wykonać zrzutu ekranu.")
+        }
     }
 
     // ---------- loop ----------

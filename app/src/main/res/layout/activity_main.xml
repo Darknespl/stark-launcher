@@ -203,4 +203,60 @@
         android:layout_height="match_parent"
         android:fitsSystemWindows="true"
         android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/dayHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/memoryHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/launcherHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/securityHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/screenHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/effectsHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/tvHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/findPhoneHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true"
+        android:visibility="gone" />
 </FrameLayout>

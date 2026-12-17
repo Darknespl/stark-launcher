@@ -83,7 +83,7 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         row("Motyw zbroi", Holo.theme.name) { a.nextTheme() }
         row("Ukryj pasek stanu", onOff(p.hideStatusBar)) {
             p.hideStatusBar = !p.hideStatusBar
-            a.applyStatusBar(p.hideStatusBar)
+            a.applySystemBars(p.fullHud, p.hideStatusBar)
         }
         row("Tryb nocny", when (p.nightMode) { "on" -> "WŁ."; "off" -> "WYŁ."; else -> "AUTO" }) { a.cycleNight() }
         row("Edytuj orbitę", "›") {
@@ -91,6 +91,13 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
             a.openDrawerForOrbit()
         }
         row("Tapeta ekranu blokady", "USTAW ›") { a.setLockWallpaper() }
+        row("Studio launchera i widżety", "OTWÓRZ ›") {
+            hide()
+            a.openLauncherPanel()
+        }
+        row("Styl ikon", p.iconStyle.uppercase()) { a.cycleIconStyle() }
+        row("Ograniczone animacje", onOff(p.reducedMotion)) { a.setReducedMotion(!p.reducedMotion) }
+        row("Animacja startowa", onOff(p.bootAnimation)) { p.bootAnimation = !p.bootAnimation }
 
         section("GŁOS")
         row("Głos J.A.R.V.I.S.", a.voice.currentVoiceName()) { a.say(a.voice.nextVoice(), true) }
@@ -114,11 +121,29 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
             a.say("Tak brzmię teraz, sir.", true)
         }
 
+        section("JARVIS NA ŻYWO I EKRAN")
+        row("Jarvis Live (głos + kamera)", if (p.geminiKey.isEmpty()) "WYMAGA KLUCZA" else "START ›") {
+            hide()
+            a.openLive()
+        }
+        row("Model Live", p.liveModel) { a.askLiveModel { refresh() } }
+        row("Jarvis widzi ekran", "OTWÓRZ ›") {
+            hide()
+            a.openScreenPanel()
+        }
+        row("Efekty specjalne", "OTWÓRZ ›") {
+            hide()
+            a.openEffectsPanel()
+        }
+
         section("SZTUCZNA INTELIGENCJA")
         row("Silnik AI", when (p.aiMode) { "nano" -> "NANO"; "cloud" -> "CHMURA"; "off" -> "WYŁ."; else -> "AUTO" }) { a.cycleAiMode() }
         row("Gemini Nano (w telefonie)", "SPRAWDŹ ›") { a.setupNano() }
         row("Klucz Gemini (chmura, darmowy)", if (p.geminiKey.isEmpty()) "BRAK ›" else "USTAWIONY ›") { a.askGeminiKey() }
-        row("Pamięć J.A.R.V.I.S.", "${p.memory.size} faktów ›") { a.showMemory() }
+        row("Pamięć i nawyki J.A.R.V.I.S.", "${p.memory.size} faktów ›") {
+            hide()
+            a.openMemoryPanel()
+        }
         row("Pamięć długoterminowa (dziennik)", "${Journal.size(a)} wpisów ›") { a.showJournal() }
         row("Pasek Starka w całym telefonie (eksperyment)", if (AgentService.instance == null) "WYMAGA AGENTA ›" else onOff(p.globalBar)) {
             if (AgentService.instance == null) a.agentSetup() else {
@@ -140,7 +165,12 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
             hide()
             a.openProtocolsPanel()
         }
+        row("Centrum dnia i zadania", "OTWÓRZ ›") {
+            hide()
+            a.openDayCenterPanel()
+        }
         row("Poranny briefing", onOff(p.morningBriefing)) { p.morningBriefing = !p.morningBriefing }
+        row("Wieczorny briefing", onOff(p.eveningBriefing)) { p.eveningBriefing = !p.eveningBriefing }
         row("Automatyzacje", "${a.activeRules()} aktywnych ›") {
             hide()
             a.showAutomations()
@@ -157,9 +187,13 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         row("Blokada podwójnym stuknięciem", "›") { a.requestLockAdminPublic() }
 
         section("SYSTEM")
-        row("Automatyczne kopie ustawień", onOff(p.autoBackup)) { a.setAutoBackup(!p.autoBackup) }
+        row("Bezpieczeństwo i diagnostyka", "OTWÓRZ ›") {
+            hide()
+            a.openSecurityPanel()
+        }
+        row("Automatyczne kopie ustawień", if (p.autoBackup) "WŁ. · SZYFROWANE" else "WYŁ.") { a.setAutoBackup(!p.autoBackup) }
         row("Ostatnia automatyczna kopia", a.autoBackupLabel()) { a.restoreAutoBackup() }
-        row("Zapisz kopię ustawień", "EKSPORT ›") { a.exportBackup() }
+        row("Zapisz kopię ustawień", "ZWYKŁA / HASŁO ›") { a.exportBackupChoice() }
         row("Wczytaj kopię ustawień", "IMPORT ›") { a.importBackup() }
         row("Przewodnik konfiguracji", "START ›") {
             hide()

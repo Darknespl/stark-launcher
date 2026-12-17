@@ -75,6 +75,8 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     var networkLabel = "OFFLINE"
     var soundLabel = ""
     var animationPaused = false
+    var reducedMotion = false
+    var bootAnimationEnabled = true
 
     var weatherTemp = "--"
     var weatherDesc = "ładowanie"
@@ -138,7 +140,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private var reactorR = 0f
 
     fun boot() {
-        bootStart = SystemClock.uptimeMillis()
+        bootStart = if (bootAnimationEnabled && !reducedMotion) SystemClock.uptimeMillis() else -1L
         invalidate()
     }
 
@@ -300,15 +302,20 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             postInvalidateDelayed(16)
             return
         }
-        val intro = if (bootStart >= 0) ((now - bootStart - BOOT_MS) / 900f).coerceIn(0f, 1f) else 1f
+        val intro = if (reducedMotion || bootStart < 0) 1f else ((now - bootStart - BOOT_MS) / 900f).coerceIn(0f, 1f)
         fun stage(i: Int): Float = ((intro * 1.8f) - i * 0.2f).coerceIn(0f, 1f)
 
-        flickA = if (!lowPower && !night && sin(t * 37f) > 0.985f) 0.6f else 1f
-        shown += (battery - shown) * 0.06f
+        flickA = if (!reducedMotion && !lowPower && !night && sin(t * 37f) > 0.985f) 0.6f else 1f
+        shown += (battery - shown) * if (reducedMotion) 1f else 0.06f
 
         secA = 1f
-        tiltX += (tiltTargetX - tiltX) * 0.08f
-        tiltY += (tiltTargetY - tiltY) * 0.08f
+        if (reducedMotion) {
+            tiltX = 0f
+            tiltY = 0f
+        } else {
+            tiltX += (tiltTargetX - tiltX) * 0.08f
+            tiltY += (tiltTargetY - tiltY) * 0.08f
+        }
         drawGrid(canvas, w, h)
         if (fullHud) drawFullHudFrame(canvas, w, h)
 
@@ -438,7 +445,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         if (night) canvas.drawColor(0x55000000)
         val idleMs = now - lastTouch
 
-        if (!lowPower && !night && !animationPaused) {
+        if (!reducedMotion && !lowPower && !night && !animationPaused) {
             val scanY = ((t % 7f) / 7f) * h
             stroke(Holo.CYAN, 2 * d)
             line.alpha = 22
@@ -447,7 +454,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
         postInvalidateDelayed(
             when {
-                animationPaused -> 250L
+                animationPaused || reducedMotion -> 250L
                 lowPower -> 120L
                 idleMs > 120_000L -> 100L
                 night || idleMs > 15_000L -> 66L
@@ -557,7 +564,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         favN = n
         if (n == 0) return
         val nowMs = SystemClock.uptimeMillis()
-        if (lastOrbitMs > 0L && !lowPower && !night && !animationPaused && nowMs > orbitPauseUntil) {
+        if (lastOrbitMs > 0L && !reducedMotion && !lowPower && !night && !animationPaused && nowMs > orbitPauseUntil) {
             orbitAngle = (orbitAngle + (nowMs - lastOrbitMs) * 0.003f) % 360f
         }
         lastOrbitMs = nowMs
@@ -593,7 +600,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             2 -> 2.6f
             else -> 1f
         }
-        val spin = if (lowPower || night) 0f else t * spinMul
+        val spin = if (reducedMotion || lowPower || night) 0f else t * spinMul
 
         // outer ticks
         for (i in 0 until 72) {
@@ -637,7 +644,7 @@ class HudView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         val sweep = 360f * shown / 100f
         c.drawArc(oval, -90f, sweep, false, line)
         line.clearShadowLayer()
-        if (charging && !lowPower) {
+        if (charging && !reducedMotion && !lowPower) {
             val pos = (t * 120f) % 360f
             stroke(Holo.WHITE, 8 * d, glow = true)
             line.strokeCap = Paint.Cap.ROUND

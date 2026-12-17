@@ -89,22 +89,34 @@ abstract class HudPanel(
 
     abstract fun refresh()
 
+    open fun onShow() {}
+    open fun onHide() {}
+
     fun show() {
+        onShow()
         refresh()
         host.visibility = View.VISIBLE
-        host.alpha = 0f
-        host.translationY = 0f
-        host.pivotX = host.width / 2f
-        host.pivotY = host.height / 2f
-        host.scaleX = 0.92f
-        host.scaleY = 0.05f
-        host.animate().alpha(1f).scaleX(1f).scaleY(1f)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
-            .setDuration(300).start()
+        if (a.prefs.reducedMotion) {
+            host.alpha = 1f
+            host.scaleX = 1f
+            host.scaleY = 1f
+            host.translationY = 0f
+        } else {
+            host.alpha = 0f
+            host.translationY = 0f
+            host.pivotX = host.width / 2f
+            host.pivotY = host.height / 2f
+            host.scaleX = 0.92f
+            host.scaleY = 0.05f
+            host.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
+                .setDuration(300).start()
+        }
         a.onPanelVisibilityChanged()
     }
 
     fun hide() {
+        if (host.visibility == View.VISIBLE) onHide()
         host.visibility = View.GONE
         a.onPanelVisibilityChanged()
     }
@@ -180,10 +192,10 @@ class PermissionsPanel(a: MainActivity, host: FrameLayout) :
     private val items = listOf(
         Item("home", "Ekran główny (HOME)", "Pozwala Stark HUD zastąpić oryginalny launcher po odblokowaniu telefonu."),
         Item("notifications", "Dostęp do powiadomień", "Pasek Starka, panel powiadomień, streszczenia i tarcza antyoszustwowa."),
-        Item("accessibility", "Ułatwienia dostępu / agent", "Pasek i gesty krawędziowe w innych aplikacjach oraz zadania agenta."),
-        Item("mic", "Mikrofon", "Komendy głosowe, rozmowa z Jarvisem i nasłuch słowa „Jarvis”."),
-        Item("camera", "Kamera", "Skaner dokumentów, tryb hełmu i warsztat hologramów."),
-        Item("location", "Lokalizacja", "Pogoda dla bieżącego miejsca i funkcje oparte o położenie."),
+        Item("accessibility", "Ułatwienia dostępu / agent", "Pasek, gesty, zadania agenta oraz odczyt ekranu po twoim potwierdzeniu."),
+        Item("mic", "Mikrofon", "Komendy głosowe, Jarvis Live, napisy w hełmie i opcjonalne „gdzie jest telefon”."),
+        Item("camera", "Kamera", "Skaner, hełm, radar i kamera Jarvis Live po świadomym włączeniu."),
+        Item("location", "Lokalizacja", "Pogoda, radar okolicy i funkcje oparte o położenie."),
         Item("contacts", "Kontakty", "Dzwonienie i wiadomości do osób po imieniu."),
         Item("phone", "Telefon", "Bezpośrednie wykonywanie połączeń po komendzie głosowej."),
         Item("sms", "SMS: odczyt i wysyłka", "Terminal łączności Stark HUD."),

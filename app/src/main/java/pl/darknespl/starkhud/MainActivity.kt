@@ -3,6 +3,8 @@ package pl.darknespl.starkhud
 import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.app.AlertDialog
 import android.app.SearchManager
 import android.app.role.RoleManager
@@ -80,6 +82,9 @@ class MainActivity : Activity(), HudView.Listener {
         const val REQ_MIC = 18
         const val REQ_LOCATION = 19
         const val REQ_BT = 20
+        const val REQ_WIDGET_BIND = 731
+        const val REQ_WIDGET_CONFIGURE = 732
+        const val REQ_FIND_PHONE_MIC = 733
         val OPEN_WORDS = setOf("open", "otwórz", "otworz", "uruchom", "odpal", "włącz", "wlacz", "run", "pokaż", "pokaz", "start")
         val DEFAULT_FAVS = listOf(
             "com.samsung.android.dialer", "com.google.android.dialer",
@@ -103,6 +108,16 @@ class MainActivity : Activity(), HudView.Listener {
     private lateinit var shieldPanel: ShieldPanel
     private lateinit var permissionsPanel: PermissionsPanel
     private lateinit var protocolsPanel: ProtocolsPanel
+    private lateinit var dayPanel: DayCenterPanel
+    private lateinit var memoryPanel: MemoryPanel
+    private lateinit var launcherPanel: LauncherPanel
+    private lateinit var securityPanel: SecurityPanel
+    private lateinit var screenPanel: ScreenPanel
+    private lateinit var effectsPanel: EffectsPanel
+    private lateinit var tvPanel: TvPanel
+    private lateinit var findPhonePanel: FindPhonePanel
+    lateinit var widgetHost: AppWidgetHost
+    var pendingWidgetId: Int = -1
     private lateinit var suggestScroll: HorizontalScrollView
     private lateinit var suggestRow: LinearLayout
     private lateinit var musicState: TextView
@@ -202,7 +217,9 @@ class MainActivity : Activity(), HudView.Listener {
                 null
             }
             val name = try {
-                dev?.name ?: ""
+                if (Build.VERSION.SDK_INT >= 31 &&
+                    c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                ) "" else dev?.name ?: ""
             } catch (_: SecurityException) {
                 ""
             }
@@ -304,6 +321,15 @@ class MainActivity : Activity(), HudView.Listener {
         shieldPanel = ShieldPanel(this, findViewById(R.id.shieldHost))
         permissionsPanel = PermissionsPanel(this, findViewById(R.id.permissionsHost))
         protocolsPanel = ProtocolsPanel(this, findViewById(R.id.protocolsHost))
+        dayPanel = DayCenterPanel(this, findViewById(R.id.dayHost))
+        memoryPanel = MemoryPanel(this, findViewById(R.id.memoryHost))
+        launcherPanel = LauncherPanel(this, findViewById(R.id.launcherHost))
+        securityPanel = SecurityPanel(this, findViewById(R.id.securityHost))
+        screenPanel = ScreenPanel(this, findViewById(R.id.screenHost))
+        effectsPanel = EffectsPanel(this, findViewById(R.id.effectsHost))
+        tvPanel = TvPanel(this, findViewById(R.id.tvHost))
+        findPhonePanel = FindPhonePanel(this, findViewById(R.id.findPhoneHost))
+        widgetHost = AppWidgetHost(this, 7319)
         options = Options(this, findViewById(R.id.optionsHost))
         voice = Voice(this, prefs)
         conversation = Conversation(this)
@@ -312,6 +338,8 @@ class MainActivity : Activity(), HudView.Listener {
         hud.listener = this
         hud.markLabel = Workshop.mark(this)
         hud.fullHud = prefs.fullHud
+        hud.reducedMotion = prefs.reducedMotion
+        hud.bootAnimationEnabled = prefs.bootAnimation
         hud.setOnApplyWindowInsetsListener { _, insets ->
             hud.topInset = if (Build.VERSION.SDK_INT >= 30) {
                 insets.getInsets(android.view.WindowInsets.Type.systemBars()).top.toFloat()
@@ -421,13 +449,17 @@ class MainActivity : Activity(), HudView.Listener {
         onPanelVisibilityChanged()
         if (::permissionsPanel.isInitialized && permissionsPanel.isShown) permissionsPanel.refresh()
         if (::shieldPanel.isInitialized && shieldPanel.isShown) shieldPanel.refresh()
+        if (::dayPanel.isInitialized && dayPanel.isShown) dayPanel.refresh()
+        if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.refresh()
         maybeAutoBackup()
+        showPendingScreenPreviewIfAny()
         handler.post(statsTick)
         if (screenWasOff) {
             hud.boot()
             voice.bootSound()
             screenWasOff = false
             maybeBriefing()
+            maybeEveningBriefing()
         }
         loadEvents()
         updateNetwork()
@@ -472,6 +504,7 @@ class MainActivity : Activity(), HudView.Listener {
             (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(netCallback)
         } catch (_: Exception) {
         }
+        stopWidgetHost()
         voice.shutdown()
         super.onDestroy()
     }
@@ -482,6 +515,10 @@ class MainActivity : Activity(), HudView.Listener {
         hideKeyboard(input)
         input.setText("")
         handleOpenPanelIntent(intent)
+        if (intent?.getBooleanExtra("jarvis_conversation", false) == true) {
+            intent.removeExtra("jarvis_conversation")
+            handler.postDelayed({ startConversation() }, 450)
+        }
         val ask = intent?.getStringExtra("jarvis_ask")
         if (!ask.isNullOrBlank()) {
             intent?.removeExtra("jarvis_ask")
@@ -492,6 +529,14 @@ class MainActivity : Activity(), HudView.Listener {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            findPhonePanel.isShown -> findPhonePanel.hide()
+            tvPanel.isShown -> tvPanel.hide()
+            effectsPanel.isShown -> effectsPanel.hide()
+            screenPanel.isShown -> screenPanel.hide()
+            securityPanel.isShown -> securityPanel.hide()
+            launcherPanel.isShown -> launcherPanel.hide()
+            memoryPanel.isShown -> memoryPanel.hide()
+            dayPanel.isShown -> dayPanel.hide()
             protocolsPanel.isShown -> protocolsPanel.hide()
             permissionsPanel.isShown -> permissionsPanel.hide()
             shieldPanel.isShown -> shieldPanel.hide()
@@ -514,13 +559,32 @@ class MainActivity : Activity(), HudView.Listener {
         if (requestCode == REQ_IMPORT && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             try {
-                val json = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: return
-                SettingsBackup.maybeCreate(this, prefs, force = true)
-                prefs.importJson(json)
-                say("Kopia wczytana. Restartuję systemy, sir.", true)
-                handler.postDelayed({ recreate() }, 1200)
+                val raw = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: return
+                importBackupText(raw)
             } catch (_: Exception) {
                 say("To nie jest poprawna kopia ustawień, sir.")
+            }
+        }
+        if (requestCode == REQ_WIDGET_BIND) {
+            val id = pendingWidgetId
+            if (resultCode != RESULT_OK || id < 0) {
+                if (id >= 0) try { widgetHost.deleteAppWidgetId(id) } catch (_: Exception) {}
+                pendingWidgetId = -1
+                say("Nie dodano widżetu, sir.")
+            } else {
+                finishWidgetSetup(id)
+            }
+        }
+        if (requestCode == REQ_WIDGET_CONFIGURE) {
+            val id = pendingWidgetId
+            pendingWidgetId = -1
+            if (resultCode == RESULT_OK && id >= 0) {
+                saveWidgetId(id)
+                say("Widżet dodany do Studia launchera, sir.", true)
+                if (::launcherPanel.isInitialized && launcherPanel.isShown) launcherPanel.refresh()
+            } else if (id >= 0) {
+                try { widgetHost.deleteAppWidgetId(id) } catch (_: Exception) {}
+                say("Konfiguracja widżetu anulowana, sir.")
             }
         }
         if (requestCode == REQ_HOME && !prefs.onboarded) onboard(2)
@@ -549,6 +613,11 @@ class MainActivity : Activity(), HudView.Listener {
             } else if (cmd != null) {
                 say("Bez dostępu do lokalizacji nie zapamiętam miejsca, sir.")
             }
+        }
+        if (requestCode == REQ_FIND_PHONE_MIC) {
+            if (hasPerm(Manifest.permission.RECORD_AUDIO)) say("Mikrofon gotowy. Włącz nasłuch w panelu „Gdzie jest telefon”.", true)
+            else say("Bez mikrofonu wykrywanie gwizdu/klaskania nie zadziała, sir.", true)
+            refreshFindPhonePanel()
         }
         if (requestCode == REQ_MIC && pendingConversation) {
             pendingConversation = false
@@ -588,7 +657,15 @@ class MainActivity : Activity(), HudView.Listener {
             (::options.isInitialized && options.isShown) ||
             (::shieldPanel.isInitialized && shieldPanel.isShown) ||
             (::permissionsPanel.isInitialized && permissionsPanel.isShown) ||
-            (::protocolsPanel.isInitialized && protocolsPanel.isShown)
+            (::protocolsPanel.isInitialized && protocolsPanel.isShown) ||
+            (::dayPanel.isInitialized && dayPanel.isShown) ||
+            (::memoryPanel.isInitialized && memoryPanel.isShown) ||
+            (::launcherPanel.isInitialized && launcherPanel.isShown) ||
+            (::securityPanel.isInitialized && securityPanel.isShown) ||
+            (::screenPanel.isInitialized && screenPanel.isShown) ||
+            (::effectsPanel.isInitialized && effectsPanel.isShown) ||
+            (::tvPanel.isInitialized && tvPanel.isShown) ||
+            (::findPhonePanel.isInitialized && findPhonePanel.isShown)
         hud.animationPaused = panelOpen || !resumed
     }
 
@@ -599,6 +676,14 @@ class MainActivity : Activity(), HudView.Listener {
         if (::shieldPanel.isInitialized && shieldPanel.isShown) shieldPanel.hide()
         if (::permissionsPanel.isInitialized && permissionsPanel.isShown) permissionsPanel.hide()
         if (::protocolsPanel.isInitialized && protocolsPanel.isShown) protocolsPanel.hide()
+        if (::dayPanel.isInitialized && dayPanel.isShown) dayPanel.hide()
+        if (::memoryPanel.isInitialized && memoryPanel.isShown) memoryPanel.hide()
+        if (::launcherPanel.isInitialized && launcherPanel.isShown) launcherPanel.hide()
+        if (::securityPanel.isInitialized && securityPanel.isShown) securityPanel.hide()
+        if (::screenPanel.isInitialized && screenPanel.isShown) screenPanel.hide()
+        if (::effectsPanel.isInitialized && effectsPanel.isShown) effectsPanel.hide()
+        if (::tvPanel.isInitialized && tvPanel.isShown) tvPanel.hide()
+        if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.hide()
         onPanelVisibilityChanged()
     }
 
@@ -614,13 +699,65 @@ class MainActivity : Activity(), HudView.Listener {
                 "shield" -> shieldPanel.show()
                 "permissions" -> permissionsPanel.show()
                 "protocols" -> protocolsPanel.show()
+                "day" -> dayPanel.show()
+                "memory" -> openMemoryPanel()
+                "launcher" -> launcherPanel.show()
+                "security" -> openSecurityPanel()
+                "screen" -> screenPanel.show()
+                "effects" -> effectsPanel.show()
+                "tv" -> tvPanel.show()
+                "findphone" -> findPhonePanel.show()
             }
         }, 120L)
     }
 
-    fun openShieldPanel() = shieldPanel.show()
+    fun openShieldPanel() {
+        if (prefs.biometricLock) authenticateSensitive("Tarcza antyoszustwowa") { shieldPanel.show() }
+        else shieldPanel.show()
+    }
     fun openPermissionsPanel() = permissionsPanel.show()
     fun openProtocolsPanel() = protocolsPanel.show()
+    fun openDayCenterPanel() = dayPanel.show()
+    fun openMemoryPanel() {
+        if (prefs.biometricLock) authenticateSensitive("Pamięć Jarvisa") { memoryPanel.show() }
+        else memoryPanel.show()
+    }
+    fun openLauncherPanel() = launcherPanel.show()
+    fun openSecurityPanel() {
+        if (prefs.biometricLock) authenticateSensitive("Bezpieczeństwo") { securityPanel.show() }
+        else securityPanel.show()
+    }
+    fun openScreenPanel() = screenPanel.show()
+    fun openEffectsPanel() = effectsPanel.show()
+    fun openTvPanel() = tvPanel.show()
+    fun openFindPhonePanel() = findPhonePanel.show()
+    fun openShadePanel() = shade.show()
+    fun openDrawerPanel() = drawer.show()
+    fun refreshLauncherPanel() { if (::launcherPanel.isInitialized && launcherPanel.isShown) launcherPanel.refresh() }
+    fun refreshFindPhonePanel() { if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.refresh() }
+    fun refreshMemoryPanel() { if (::memoryPanel.isInitialized && memoryPanel.isShown) memoryPanel.refresh() }
+    fun dayEvents(): List<Cal.Ev> = events
+    fun dayWeatherLabel(): String = if (hud.weatherTemp == "--") "BRAK DANYCH" else "${hud.weatherTemp} · ${hud.weatherDesc}"
+    fun refreshDayData() {
+        loadEvents()
+        refreshWeather(true)
+    }
+    fun sayEventsPublic() = sayEvents(true)
+    fun addRulePublic(rule: Rule) = addRule(rule, true)
+    fun sortOrbitByUsage() {
+        val sorted = prefs.favorites.sortedByDescending { prefs.count(it) }
+        prefs.favorites = sorted
+        refreshFavorites()
+        say("Orbita uporządkowana według częstości użycia, sir.", true)
+    }
+    fun setReducedMotion(enabled: Boolean) {
+        prefs.reducedMotion = enabled
+        hud.reducedMotion = enabled
+        say(if (enabled) "Ograniczone animacje włączone, sir." else "Pełne animacje włączone, sir.", true)
+    }
+    fun reloadAppsForIcons() = loadApps()
+    fun startWidgetHost() { try { widgetHost.startListening() } catch (_: Exception) {} }
+    fun stopWidgetHost() { try { widgetHost.stopListening() } catch (_: Exception) {} }
 
     fun setFullHud(enabled: Boolean, voice: Boolean) {
         if (enabled == prefs.fullHud) {
@@ -690,6 +827,9 @@ class MainActivity : Activity(), HudView.Listener {
     fun batteryLabel(): String = "${hud.battery}%" + if (hud.charging) " ⚡" else ""
 
     fun bluetoothLabel(): String {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) return "USTAWIENIA"
         return try {
             @Suppress("DEPRECATION")
             val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
@@ -919,9 +1059,9 @@ class MainActivity : Activity(), HudView.Listener {
             val iconMap = HashMap<String, Bitmap>()
             for ((app, icon) in found) {
                 iconMap[app.key] = try {
-                    Icons.render(icon, app.label, iconSize)
+                    Icons.render(icon, app.label, iconSize, prefs.iconStyle, Holo.CYAN)
                 } catch (_: Exception) {
-                    Icons.render(null, app.label, iconSize)
+                    Icons.render(null, app.label, iconSize, prefs.iconStyle, Holo.CYAN)
                 }
             }
             runOnUiThread {
@@ -953,7 +1093,7 @@ class MainActivity : Activity(), HudView.Listener {
     private fun refreshFavorites() {
         favApps = prefs.favorites.mapNotNull { k -> apps.firstOrNull { it.key == k } }
         hud.setFavorites(
-            favApps.map { icons[it.key] ?: Icons.render(null, it.label, dp(48)) },
+            favApps.map { icons[it.key] ?: Icons.render(null, it.label, dp(48), prefs.iconStyle, Holo.CYAN) },
             favApps.map { it.label }
         )
     }
@@ -988,8 +1128,11 @@ class MainActivity : Activity(), HudView.Listener {
 
     fun showAppMenu(app: AppEntry) {
         val isFav = prefs.favorites.contains(app.key)
+        val isPinned = prefs.pinnedApps.contains(app.key)
         val opts = arrayOf(
             if (isFav) "Usuń z orbity" else "Dodaj do orbity",
+            if (isPinned) "Odepnij aplikację" else "Przypnij aplikację",
+            "Dodaj do folderu…",
             "Ukryj aplikację",
             "Informacje o aplikacji",
             "Odinstaluj"
@@ -999,13 +1142,15 @@ class MainActivity : Activity(), HudView.Listener {
             .setItems(opts) { _, which ->
                 when (which) {
                     0 -> toggleFavorite(app)
-                    1 -> {
+                    1 -> togglePinnedApp(app)
+                    2 -> addAppToFolderDialog(app)
+                    3 -> {
                         prefs.hidden = prefs.hidden + app.key
                         drawer.rebuild()
                         say("Ukryłem ${app.label}. Przywrócisz ją komendą: ukryte")
                     }
-                    2 -> safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg)))
-                    3 -> safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg)))
+                    4 -> safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg)))
+                    5 -> safeStart(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg)))
                 }
             }
             .show()
@@ -1099,11 +1244,11 @@ class MainActivity : Activity(), HudView.Listener {
             }
             low == "test tarczy" || low == "przetestuj tarczę" || low == "przetestuj tarcze" -> {
                 testScamShield()
-                shieldPanel.show()
+                openShieldPanel()
                 return true
             }
             low == "tarcza" || low == "ekran tarczy" || low == "tarcza antyoszustwowa" -> {
-                shieldPanel.show()
+                openShieldPanel()
                 return true
             }
             low.startsWith("tarcza ") -> {
@@ -1177,6 +1322,8 @@ class MainActivity : Activity(), HudView.Listener {
         val low = cmd.lowercase(Locale.ROOT)
         val first = low.substringBefore(' ')
         val rest = cmd.substringAfter(' ', "").trim()
+        recordHabit(cmd)
+        if (handleMegaCommand(cmd, low, rest, voice)) return
         if (handlePackageCommand(cmd, low, rest, voice)) return
         if (Calc.looksLikeMath(cmd)) {
             val r = Calc.eval(cmd)
@@ -1269,17 +1416,6 @@ class MainActivity : Activity(), HudView.Listener {
                 startAgent(goal, voice)
                 return
             }
-            low.startsWith("zaparkowałem") || low.startsWith("zaparkowalem") || low.startsWith("zapamiętaj gdzie zaparkowa") ||
-                low.startsWith("zapamietaj gdzie zaparkowa") || low.startsWith("zapamiętaj miejsce parkowania") || low == "parking" -> {
-                saveParking(cmd, voice)
-                return
-            }
-            low.startsWith("gdzie zaparkowa") || low.startsWith("gdzie jest auto") || low.startsWith("gdzie jest samochód") ||
-                low.startsWith("gdzie jest samochod") || low.startsWith("gdzie moje auto") || low.startsWith("prowadź do auta") ||
-                low.startsWith("prowadz do auta") || low == "gdzie auto" -> {
-                findParking(voice)
-                return
-            }
             low.startsWith("co mówiłem") || low.startsWith("co mowilem") || low.startsWith("co mówiłam") || low.startsWith("co mowilam") ||
                 low.startsWith("kiedy ostatnio") || low.startsWith("szukaj w pamięci") || low.startsWith("szukaj w pamieci") ||
                 low.startsWith("przypomnij mi co") || low.startsWith("czy mówiłem") || low.startsWith("czy mowilem") -> {
@@ -1331,9 +1467,10 @@ class MainActivity : Activity(), HudView.Listener {
                     "przypomnij mi o 18 <co>, przypomnij za 20 min <co>, dodaj na jutro o 15 <co>, " +
                     "zanotuj <treść>, notatki, skaner, protokół dobranoc / dzień dobry / impreza / skupienie, " +
                     "automatyzacje, codziennie o 23:00 <komenda>, kiedy podłączę słuchawki <komenda>, nasłuch, raport, " +
-                    "diagnostyka (stan zbroi), tłumacz (tryb dyplomaty), hełm (widok AR z kamery i „co to?”), warsztat (hologramy 3D sterowane dłonią), wiadomości (terminal łączności SMS), powiadomienia, przeczytaj powiadomienia, pasek starka włącz/wyłącz, agent <zadanie w innej aplikacji>, zaparkowałem / gdzie zaparkowałem, co mówiłem o <temat>, dziennik, co nowego, " +
+                    "diagnostyka (stan zbroi), tłumacz (tryb dyplomaty), hełm (widok AR z kamery i „co to?”), warsztat (hologramy 3D sterowane dłonią), wiadomości (terminal łączności SMS), powiadomienia, przeczytaj powiadomienia, pasek starka włącz/wyłącz, agent <zadanie w innej aplikacji>, co mówiłem o <temat>, dziennik, co nowego, " +
                     "zadzwoń do <imię>, napisz do <imię>, kalendarz, pogoda jutro, opcje, motyw, zmień głos, tapeta, " +
                     "pełny hud włącz/wyłącz, gesty krawędziowe, tarcza, test tarczy, uprawnienia, protokoły, nowy protokół, " +
+                    "jarvis live, streść to / przetłumacz to / odpowiedz mu, centrum dnia, dodaj zadanie <treść>, zadania, pamięć jarvisa, nawyki, studio launchera, widżety, foldery, bezpieczeństwo, radar, napisy w hełmie, hologram peppers ghost, telewizor, gdzie jest telefon, " +
                     "latarka, pogoda, miasto <nazwa>, bateria, czas, kroki, tryb nocny on/off/auto, aktualizuj, " +
                     "wifi, bluetooth, ustawienia, zablokuj, blokada, powiadomienia, ukryte, głos, home, clear. " +
                     "Przytrzymaj ekran albo [MIC], żeby mówić.", voice
@@ -1486,6 +1623,7 @@ class MainActivity : Activity(), HudView.Listener {
         }
         val quick = listOf(
             "pogoda jutro", "co mam dziś", "skaner", "tłumacz", "stan zbroi", "latarka", "minutnik 10 min",
+            "centrum dnia", "jarvis live", "streść to", "pamięć jarvisa", "radar", "hologram",
             "pełny hud", "test tarczy", "uprawnienia", "protokoły", "opcje", "help"
         )
         for (cmd in quick) {
@@ -1625,6 +1763,8 @@ class MainActivity : Activity(), HudView.Listener {
             if (hud.weatherTemp != "--") parts.add("${prefs.city}: ${hud.weatherTemp}, ${hud.weatherDesc}.")
             parts.add("Moc reaktora ${hud.battery}%.")
             if (hud.nextEvent.isNotEmpty()) parts.add("Najbliższe wydarzenie: ${hud.nextEvent}.")
+            val openTasks = MegaLogic.decodeTasks(prefs.tasks).filter { !it.done }
+            if (openTasks.isNotEmpty()) parts.add(MegaLogic.taskSummary(openTasks))
             val notifs = NotifService.items
             if (notifs.isNotEmpty()) parts.add(Helpers.notificationSummary(notifs.map { it.app }))
             if (hud.steps != "--") parts.add("Wszystkie systemy sprawne.")
@@ -1691,6 +1831,7 @@ class MainActivity : Activity(), HudView.Listener {
             try {
                 getSharedPreferences("stark", Context.MODE_PRIVATE).edit()
                     .putString("crash", Log.getStackTraceString(ex).take(2500))
+                    .putLong("lastCrashAt", System.currentTimeMillis())
                     .commit()
             } catch (_: Exception) {
             }
@@ -1701,13 +1842,13 @@ class MainActivity : Activity(), HudView.Listener {
     private fun checkCrashReport() {
         val trace = prefs.crash
         if (trace.isEmpty() || isFinishing) return
-        prefs.crash = ""
+        // Keep the trace in the diagnostics centre until the user clears it.
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("J.A.R.V.I.S. wykrył awarię")
             .setMessage("Ostatnio launcher się zamknął. Wysłać raport do twórcy na GitHubie? Otworzy się strona, stuknij tam „Submit new issue”.")
             .setPositiveButton("Wyślij") { _, _ ->
                 val build = Updater.currentBuild(this)
-                val body = "Wersja #$build, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}\n\n```\n$trace\n```"
+                val body = "Wersja #$build, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}\n\n```\n${MegaLogic.redactDiagnostic(trace)}\n```"
                 val url = "https://github.com/Darknespl/stark-launcher/issues/new?title=" +
                     Uri.encode("Awaria w wersji #$build") + "&body=" + Uri.encode(body)
                 safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -1739,6 +1880,9 @@ class MainActivity : Activity(), HudView.Listener {
         findViewById<View>(R.id.shieldHost).setBackgroundColor(Holo.PANEL)
         findViewById<View>(R.id.permissionsHost).setBackgroundColor(Holo.PANEL)
         findViewById<View>(R.id.protocolsHost).setBackgroundColor(Holo.PANEL)
+        for (id in listOf(R.id.dayHost, R.id.memoryHost, R.id.launcherHost, R.id.securityHost, R.id.screenHost, R.id.effectsHost, R.id.tvHost, R.id.findPhoneHost)) {
+            findViewById<View>(id).setBackgroundColor(Holo.PANEL)
+        }
     }
 
     fun openOptions() = options.show()
@@ -1877,7 +2021,11 @@ class MainActivity : Activity(), HudView.Listener {
                     .setNegativeButton("Pomiń") { _, _ -> onboard(5) }
             }
             1 -> {
-                val rm = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java) else null
+                if (Build.VERSION.SDK_INT < 29) {
+                    onboard(2)
+                    return
+                }
+                val rm = getSystemService(RoleManager::class.java)
                 if (rm == null || rm.isRoleHeld(RoleManager.ROLE_HOME)) {
                     onboard(2)
                     return
@@ -2075,14 +2223,13 @@ class MainActivity : Activity(), HudView.Listener {
             say("Co mam zapamiętać, sir? Np. zapamiętaj że trening mam we wtorki.", voice)
             return
         }
-        val list = prefs.memory.toMutableList()
-        val fl = f.lowercase(Locale.ROOT)
-        if (list.any { it.lowercase(Locale.ROOT) == fl }) {
+        val before = prefs.memory
+        val list = MegaLogic.addMemoryFact(before, f.replaceFirstChar { it.uppercase() })
+        if (list == before) {
             say("To już wiem, sir.", voice)
             return
         }
-        list.add(f.replaceFirstChar { it.uppercase() })
-        prefs.memory = list.takeLast(100)
+        prefs.memory = list
         say("Zapamiętałem: $f", voice)
     }
 
@@ -2119,7 +2266,7 @@ class MainActivity : Activity(), HudView.Listener {
         sb.append("przypomnij HH:MM <treść>, przypomnij za N min <treść>, wydarzenie dziś|jutro|RRRR-MM-DD HH:MM <tytuł>, ")
         sb.append("zanotuj <treść>, skaner, protokół dobranoc, protokół dzień dobry, protokół impreza, protokół skupienie, ")
         sb.append("ogłoś <tekst>, codziennie o HH:MM <komenda>, kiedy podłączę słuchawki <komenda>, kiedy podłączę ładowarkę <komenda>, ")
-        sb.append("kiedy bateria spadnie do N% <komenda>, kiedy połączę się z wifi <komenda>, kiedy wyjdę z domu <komenda>, kiedy wsiądę do auta <komenda>, diagnostyka, tłumacz, hełm, warsztat, zaparkowałem, gdzie zaparkowałem, agent <zadanie>. ")
+        sb.append("kiedy bateria spadnie do N% <komenda>, kiedy połączę się z wifi <komenda>, kiedy wyjdę z domu <komenda>, diagnostyka, tłumacz, hełm, warsztat, agent <zadanie>. ")
         sb.append("Komenda agent <zadanie> uruchamia agenta, który sam obsługuje inne aplikacje (np. agent odpisz Kacprowi na Messengerze że będę o 8, agent wyszukaj na YouTube przepis na naleśniki). Używaj jej tylko, gdy użytkownik prosi o działanie w innej aplikacji, którego nie da się zrobić inną komendą; opisz zadanie dokładnie, z pełną treścią wiadomości. ")
         sb.append("Możesz dodać kilka linii CMD, jeśli prośba ma kilka kroków. ")
         sb.append("Jeśli użytkownik poda o sobie trwały fakt (imię, upodobania, plan tygodnia, ważne osoby), dodaj CMD: zapamiętaj <fakt>. ")
@@ -2269,29 +2416,7 @@ class MainActivity : Activity(), HudView.Listener {
             .show()
     }
 
-    fun showMemory() {
-        val facts = prefs.memory
-        if (facts.isEmpty()) {
-            say("Pamięć jest pusta. Powiedz np.: zapamiętaj że trening mam we wtorki.", true)
-            return
-        }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Pamięć J.A.R.V.I.S. – stuknij, aby usunąć")
-            .setItems(facts.toTypedArray()) { _, which ->
-                val list = prefs.memory.toMutableList()
-                if (which in list.indices) {
-                    val removed = list.removeAt(which)
-                    prefs.memory = list
-                    say("Zapomniałem: $removed")
-                }
-            }
-            .setNeutralButton("Wyczyść wszystko") { _, _ ->
-                prefs.memory = emptyList()
-                say("Pamięć wyczyszczona, sir.")
-            }
-            .setNegativeButton("Zamknij", null)
-            .show()
-    }
+    fun showMemory() = openMemoryPanel()
 
     // ---------- v10: automations, history, wake word, proactive ----------
 
@@ -2323,7 +2448,7 @@ class MainActivity : Activity(), HudView.Listener {
         say(d.spoken, true)
     }
 
-    // ---------- Mark 28: workshop, agent, parking, long-term memory, smart rules ----------
+    // ---------- Mark 28: workshop, agent, long-term memory, smart rules ----------
 
     fun runPublic(cmd: String) = runCommand(cmd, true)
 
@@ -2432,65 +2557,6 @@ class MainActivity : Activity(), HudView.Listener {
         } else {
             cb(last)
         }
-    }
-
-    private fun saveParking(cmd: String, voice: Boolean) {
-        if (!hasLocation()) {
-            pendingCommand = cmd
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
-            return
-        }
-        val low = cmd.lowercase(Locale.ROOT)
-        val note = Regex("^(?:zaparkowa\\S*|zapami\\S+ (?:gdzie zaparkowa\\S*|miejsce parkowania)|parking)\\s*", RegexOption.IGNORE_CASE)
-            .replace(cmd.trim(), "").trim().trim(',', '.', ' ')
-        say("Ustalam pozycję pojazdu, sir…")
-        currentLocation { loc ->
-            if (loc == null) {
-                say("Nie mogę ustalić pozycji. Włącz lokalizację i spróbuj ponownie, sir.", voice)
-            } else {
-                prefs.parking = "${loc.latitude};${loc.longitude};${System.currentTimeMillis()};${loc.accuracy.roundToInt()};${note.replace(';', ',')}"
-                Journal.add(this, "J", "Zapisano miejsce parkowania" + if (note.isNotEmpty()) ": $note" else "")
-                say(
-                    "Miejsce parkowania zapisane, sir" + (if (loc.accuracy > 0) " (dokładność około ${loc.accuracy.roundToInt()} m)" else "") +
-                        (if (note.isNotEmpty() && !low.startsWith("parking")) ". Notatka: $note" else "") + ".", voice
-                )
-            }
-        }
-    }
-
-    private fun findParking(voice: Boolean) {
-        val p = prefs.parking.split(';')
-        val lat = p.getOrNull(0)?.toDoubleOrNull()
-        val lon = p.getOrNull(1)?.toDoubleOrNull()
-        if (lat == null || lon == null) {
-            say("Nie mam zapisanego miejsca parkowania. Po zaparkowaniu powiedz: zaparkowałem.", voice)
-            return
-        }
-        val time = p.getOrNull(2)?.toLongOrNull() ?: 0L
-        val note = p.getOrNull(4).orEmpty()
-        val mins = (System.currentTimeMillis() - time) / 60_000
-        val ago = when {
-            mins < 60 -> "$mins min temu"
-            mins < 48 * 60 -> "${mins / 60} godz. temu"
-            else -> "${mins / 1440} dni temu"
-        }
-        fun report(here: android.location.Location?) {
-            val dist = if (here != null) {
-                val r = FloatArray(1)
-                android.location.Location.distanceBetween(here.latitude, here.longitude, lat, lon, r)
-                r[0]
-            } else -1f
-            val d = when {
-                dist < 0 -> ""
-                dist < 1000 -> ", około ${dist.roundToInt()} m stąd"
-                else -> String.format(Locale.US, ", około %.1f km stąd", dist / 1000f)
-            }
-            say("Auto zaparkowane $ago$d" + (if (note.isNotEmpty()) ". $note" else "") + ". Wyznaczam trasę, sir.", voice)
-            handler.postDelayed({
-                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=walking")))
-            }, 1500)
-        }
-        if (hasLocation()) currentLocation { report(it) } else report(null)
     }
 
     private fun searchMemory(cmd: String, voice: Boolean) {
@@ -3029,7 +3095,9 @@ class MainActivity : Activity(), HudView.Listener {
     }
 
     private fun notifyUser(title: String, text: String) {
-        if (Build.VERSION.SDK_INT >= 33 && !hasPerm(Manifest.permission.POST_NOTIFICATIONS)) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         val pi = android.app.PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT

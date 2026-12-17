@@ -27,7 +27,7 @@ object Auto {
         BATTERY to "Bateria spada do…",
         WIFI_ON to "Połączenie z Wi-Fi",
         WIFI_OFF to "Utrata Wi-Fi (wyjście z domu)",
-        BT_ON to "Połączenie Bluetooth (np. auto)",
+        BT_ON to "Połączenie Bluetooth",
         BT_OFF to "Rozłączenie Bluetooth"
     )
 
@@ -123,12 +123,6 @@ object Auto {
         }
         Regex("^$w (?:wrócę|wroce|wracam|przyjdę|przyjde|będę|bede) (?:do domu|w domu)$tail").find(low)?.let {
             return Rule(id, WIFI_ON, "", action(it.groupValues[1]), true)
-        }
-        Regex("^$w (?:wsiądę|wsiade|wsiadam) do (?:auta|samochodu|samochód|auto)$tail").find(low)?.let {
-            return Rule(id, BT_ON, "", action(it.groupValues[1]), true)
-        }
-        Regex("^$w (?:wysiądę|wysiade|wysiadam) z (?:auta|samochodu)$tail").find(low)?.let {
-            return Rule(id, BT_OFF, "", action(it.groupValues[1]), true)
         }
         Regex("^$w (?:połączę|połącze|polacze) się z (?:bluetooth|bt)(?: ([^,]+?))?$tail").find(low)?.let {
             return Rule(id, BT_ON, it.groupValues[1].trim(), action(it.groupValues[2]), true)

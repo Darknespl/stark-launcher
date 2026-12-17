@@ -5,6 +5,14 @@ import android.content.Context
 class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("stark", Context.MODE_PRIVATE)
 
+    companion object {
+        /** Secrets and privacy-sensitive/device-local records never enter backups. */
+        val EXCLUDED_BACKUP_KEYS = setOf(
+            "geminiKey", "geminiKeyEnc", "crash", "scamHistory", "screenHistory",
+            "habitEvents", "tvMac", "tvHost", "tvAppUrl", "widgetIds", "lastCrashAt", "parking"
+        )
+    }
+
     fun hasFavorites(): Boolean = p.contains("fav")
 
     var favorites: List<String>
@@ -173,7 +181,7 @@ class Prefs(ctx: Context) {
         for ((k, v) in p.all) {
             // Secrets, crash traces and anti-scam history never leave the app
             // through manual export or automatic settings backups.
-            if (k == "geminiKey" || k == "geminiKeyEnc" || k == "crash" || k == "scamHistory") continue
+            if (k in EXCLUDED_BACKUP_KEYS) continue
             val o = org.json.JSONObject()
             when (v) {
                 is String -> { o.put("t", "s"); o.put("v", v) }
@@ -196,7 +204,7 @@ class Prefs(ctx: Context) {
         while (keys.hasNext()) {
             val k = keys.next()
             // Never import secrets, crash data or anti-scam history from a settings file.
-            if (k == "crash" || k == "geminiKey" || k == "geminiKeyEnc" || k == "scamHistory") continue
+            if (k in EXCLUDED_BACKUP_KEYS) continue
             val o = root.getJSONObject(k)
             when (o.getString("t")) {
                 "s" -> e.putString(k, o.getString("v"))
@@ -224,9 +232,6 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putFloat("stepBase", v).apply()
 
     /** "lat;lon;time;accuracy;note" of the parked car. */
-    var parking: String
-        get() = p.getString("parking", "") ?: ""
-        set(v) = p.edit().putString("parking", v).apply()
 
     var notifAsked: Boolean
         get() = p.getBoolean("notifAsked", false)
@@ -270,4 +275,110 @@ class Prefs(ctx: Context) {
     var lastAutoBackup: Long
         get() = p.getLong("lastAutoBackup", 0L)
         set(v) = p.edit().putLong("lastAutoBackup", v).apply()
+
+    // ---------- maximum package after #56 ----------
+
+    var liveModel: String
+        get() = p.getString("liveModel", "gemini-live-1") ?: "gemini-live-1"
+        set(v) = p.edit().putString("liveModel", v.trim()).apply()
+
+    var liveVoice: String
+        get() = p.getString("liveVoice", "Charon") ?: "Charon"
+        set(v) = p.edit().putString("liveVoice", v).apply()
+
+    var tasks: String
+        get() = p.getString("tasks", "") ?: ""
+        set(v) = p.edit().putString("tasks", v).apply()
+
+    var eveningBriefing: Boolean
+        get() = p.getBoolean("eveningBriefing", true)
+        set(v) = p.edit().putBoolean("eveningBriefing", v).apply()
+
+    var eveningBriefDay: String
+        get() = p.getString("eveningBriefDay", "") ?: ""
+        set(v) = p.edit().putString("eveningBriefDay", v).apply()
+
+    var habitLearning: Boolean
+        get() = p.getBoolean("habitLearning", true)
+        set(v) = p.edit().putBoolean("habitLearning", v).apply()
+
+    var habitEvents: String
+        get() = p.getString("habitEvents", "") ?: ""
+        set(v) = p.edit().putString("habitEvents", v).apply()
+
+    var screenHistory: String
+        get() = p.getString("screenHistory", "") ?: ""
+        set(v) = p.edit().putString("screenHistory", v).apply()
+
+    var folders: String
+        get() = p.getString("folders", "") ?: ""
+        set(v) = p.edit().putString("folders", v).apply()
+
+    var pinnedApps: List<String>
+        get() = (p.getString("pinnedApps", "") ?: "").split("|").filter { it.isNotBlank() }
+        set(v) = p.edit().putString("pinnedApps", v.distinct().take(24).joinToString("|")).apply()
+
+    var iconStyle: String
+        get() = p.getString("iconStyle", "oryginalne") ?: "oryginalne"
+        set(v) = p.edit().putString("iconStyle", v).apply()
+
+    var reducedMotion: Boolean
+        get() = p.getBoolean("reducedMotion", false)
+        set(v) = p.edit().putBoolean("reducedMotion", v).apply()
+
+    var bootAnimation: Boolean
+        get() = p.getBoolean("bootAnimation", true)
+        set(v) = p.edit().putBoolean("bootAnimation", v).apply()
+
+    var widgetIds: String
+        get() = p.getString("widgetIds", "") ?: ""
+        set(v) = p.edit().putString("widgetIds", v).apply()
+
+    var biometricLock: Boolean
+        get() = p.getBoolean("biometricLock", false)
+        set(v) = p.edit().putBoolean("biometricLock", v).apply()
+
+    var lastCrashAt: Long
+        get() = p.getLong("lastCrashAt", 0L)
+        set(v) = p.edit().putLong("lastCrashAt", v).apply()
+
+    var tvMac: String
+        get() = p.getString("tvMac", "") ?: ""
+        set(v) = p.edit().putString("tvMac", v.trim()).apply()
+
+    var tvHost: String
+        get() = p.getString("tvHost", "") ?: ""
+        set(v) = p.edit().putString("tvHost", v.trim()).apply()
+
+    var tvAppUrl: String
+        get() = p.getString("tvAppUrl", "") ?: ""
+        set(v) = p.edit().putString("tvAppUrl", v.trim()).apply()
+
+    var tvModel: String
+        get() = p.getString("tvModel", "") ?: ""
+        set(v) = p.edit().putString("tvModel", v.trim().take(80)).apply()
+
+    var findPhoneEnabled: Boolean
+        get() = p.getBoolean("findPhoneEnabled", false)
+        set(v) = p.edit().putBoolean("findPhoneEnabled", v).apply()
+
+    var findPhoneMode: String
+        get() = p.getString("findPhoneMode", "gwizd") ?: "gwizd"
+        set(v) = p.edit().putString("findPhoneMode", v).apply()
+
+    var findPhoneSensitivity: Float
+        get() = p.getFloat("findPhoneSensitivity", 1f)
+        set(v) = p.edit().putFloat("findPhoneSensitivity", v.coerceIn(0.5f, 2f)).apply()
+
+    var helmetCaptions: Boolean
+        get() = p.getBoolean("helmetCaptions", false)
+        set(v) = p.edit().putBoolean("helmetCaptions", v).apply()
+
+    var captionLanguage: String
+        get() = p.getString("captionLanguage", "en") ?: "en"
+        set(v) = p.edit().putString("captionLanguage", v).apply()
+
+    var radarRadiusM: Int
+        get() = p.getInt("radarRadiusM", 1000)
+        set(v) = p.edit().putInt("radarRadiusM", v.coerceIn(300, 3000)).apply()
 }

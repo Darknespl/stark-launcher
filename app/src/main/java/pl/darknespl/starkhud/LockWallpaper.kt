@@ -109,8 +109,13 @@ object LockWallpaper {
         return bmp
     }
 
-    fun setLock(ctx: Context) {
+    fun setLock(ctx: Context) = setWallpaper(ctx, home = false, lock = true)
+
+    fun setWallpaper(ctx: Context, home: Boolean, lock: Boolean) {
+        require(home || lock)
         val bmp = create(ctx)
-        WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK)
+        val flags = (if (home) WallpaperManager.FLAG_SYSTEM else 0) or
+            (if (lock) WallpaperManager.FLAG_LOCK else 0)
+        WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, flags)
     }
 }
