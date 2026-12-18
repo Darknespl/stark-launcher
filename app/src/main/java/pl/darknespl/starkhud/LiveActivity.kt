@@ -12,7 +12,10 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.AudioDeviceInfo
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
@@ -70,6 +73,8 @@ class LiveActivity : ComponentActivity() {
     private lateinit var transcript: TextView
     private lateinit var transcriptScroll: ScrollView
     private lateinit var startStop: TextView
+    private lateinit var interruptButton: TextView
+    private lateinit var sensitivityButton: TextView
     private lateinit var cameraButton: TextView
     private lateinit var preview: PreviewView
     private lateinit var cameraBadge: TextView
@@ -85,6 +90,9 @@ class LiveActivity : ComponentActivity() {
     @Volatile private var setupComplete = false
     @Volatile private var connecting = false
     @Volatile private var speaking = false
+    @Volatile private var suppressCurrentTurn = false
+    @Volatile private var playbackUntilMs = 0L
+    @Volatile private var lastPlaybackEndMs = 0L
     @Volatile private var cameraOn = false
     @Volatile private var destroyed = false
     private var resumptionHandle: String? = null
@@ -94,6 +102,9 @@ class LiveActivity : ComponentActivity() {
     private var recordThread: Thread? = null
     private val recording = AtomicBoolean(false)
     private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
+    private var gainControl: AutomaticGainControl? = null
+    @Volatile private var echoGate = LiveEchoGate()
 
     private var player: AudioTrack? = null
     private var playThread: Thread? = null
@@ -159,7 +170,7 @@ class LiveActivity : ComponentActivity() {
         }
         shade.addView(cameraBadge)
 
-        transcript = Holo.label(this, "Transkrypcja pojawi się tutaj. Możesz przerwać Jarvisa, mówiąc w trakcie jego odpowiedzi.", 15f, Holo.WHITE).apply {
+        transcript = Holo.label(this, "Transkrypcja pojawi się tutaj. Podczas mówienia Jarvisa mikrofon jest przygaszony przeciw echu; przerwij go głośno i wyraźnie albo przyciskiem PRZERWIJ.", 15f, Holo.WHITE).apply {
             setPadding(dp(4), dp(10), dp(4), dp(10))
         }
         transcriptScroll = ScrollView(this).apply { addView(transcript) }
@@ -171,6 +182,16 @@ class LiveActivity : ComponentActivity() {
         cameraButton = button("KAMERA: WYŁ.") { toggleCamera() }
         row1.addView(cameraButton, LinearLayout.LayoutParams(0, Holo.WRAP, 1f).apply { marginStart = dp(6) })
         shade.addView(row1)
+
+        val rowInterrupt = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        interruptButton = button("PRZERWIJ") { interruptJarvis() }
+        rowInterrupt.addView(interruptButton, LinearLayout.LayoutParams(0, Holo.WRAP, 1f).apply { marginEnd = dp(6) })
+        sensitivityButton = button("PRZERYWANIE: ${prefs.liveBargeSensitivity.uppercase(Locale.ROOT)}") { cycleSensitivity() }
+        rowInterrupt.addView(sensitivityButton, LinearLayout.LayoutParams(0, Holo.WRAP, 1f).apply { marginStart = dp(6) })
+        shade.addView(rowInterrupt)
 
         val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -321,6 +342,8 @@ class LiveActivity : ComponentActivity() {
                     .put(
                         "automaticActivityDetection", JSONObject()
                             .put("disabled", false)
+                            .put("startOfSpeechSensitivity", "START_SENSITIVITY_LOW")
+                            .put("endOfSpeechSensitivity", "END_SENSITIVITY_LOW")
                             .put("prefixPaddingMs", 300)
                             .put("silenceDurationMs", 700)
                     )
@@ -363,7 +386,9 @@ class LiveActivity : ComponentActivity() {
         if (content.optBoolean("interrupted", false)) {
             clearPlayback()
             speaking = false
-            main.post { setStatus("● SŁUCHAM — przerwałeś mi, sir") }
+            suppressCurrentTurn = false
+            echoGate.reset()
+            main.post { setStatus("● PRZERWANO — słucham, sir") }
         }
         content.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let {
             main.post { appendTranscript("Ty", it.trim()) }
@@ -384,13 +409,16 @@ class LiveActivity : ComponentActivity() {
                 if (data.isNotEmpty() && mime.startsWith("audio/pcm")) {
                     try {
                         val pcm = Base64.decode(data, Base64.DEFAULT)
-                        if (pcm.isNotEmpty()) {
+                        if (pcm.isNotEmpty() && !suppressCurrentTurn) {
                             speaking = true
+                            val durationMs = pcm.size * 1000L / (OUTPUT_RATE * 2L)
+                            val now = System.currentTimeMillis()
+                            playbackUntilMs = maxOf(now, playbackUntilMs) + durationMs
                             if (!audioQueue.offer(pcm)) {
                                 audioQueue.poll()
                                 audioQueue.offer(pcm)
                             }
-                            main.post { setStatus("● J.A.R.V.I.S. MÓWI — możesz mi przerwać") }
+                            main.post { setStatus("● J.A.R.V.I.S. MÓWI — mikrofon przygaszony przeciw echu") }
                         }
                     } catch (_: Exception) {
                     }
@@ -399,7 +427,11 @@ class LiveActivity : ComponentActivity() {
         }
         if (content.optBoolean("turnComplete", false)) {
             speaking = false
-            main.post { if (setupComplete) setStatus("● SŁUCHAM — mów śmiało, sir") }
+            suppressCurrentTurn = false
+            val waitMs = (playbackUntilMs + LiveEchoGate.HANGOVER_MS - System.currentTimeMillis()).coerceAtLeast(0L)
+            main.postDelayed({
+                if (setupComplete && !isPlaybackActive()) setStatus("● SŁUCHAM — mów śmiało, sir")
+            }, waitMs)
         }
     }
 
@@ -435,29 +467,56 @@ class LiveActivity : ComponentActivity() {
             return
         }
         recorder = rec
+        echoGate = LiveEchoGate(prefs.liveBargeSensitivity)
         try {
             if (AcousticEchoCanceler.isAvailable()) {
                 echoCanceler = AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true }
+            }
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(rec.audioSessionId)?.apply { enabled = true }
+            }
+            if (AutomaticGainControl.isAvailable()) {
+                // AGC would amplify the speaker echo back into the microphone.
+                gainControl = AutomaticGainControl.create(rec.audioSessionId)?.apply { enabled = false }
             }
         } catch (_: Exception) {
         }
         val audioManager = getSystemService(AudioManager::class.java)
         audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
+        val headset = audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.any {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        } == true
         @Suppress("DEPRECATION")
-        audioManager?.isSpeakerphoneOn = true
+        audioManager?.isSpeakerphoneOn = !headset
         recording.set(true)
         rec.startRecording()
         recordThread = Thread {
-            val buffer = ByteArray(3_200) // 100 ms at 16 kHz PCM16 mono
+            val buffer = ByteArray(640) // 20 ms at 16 kHz PCM16 mono
             while (recording.get() && !destroyed) {
                 val read = try { rec.read(buffer, 0, buffer.size) } catch (_: Exception) { -1 }
                 if (read > 0 && setupComplete) {
                     val chunk = if (read == buffer.size) buffer.copyOf() else buffer.copyOf(read)
-                    sendRealtime(JSONObject().put(
-                        "audio", JSONObject()
-                            .put("data", Base64.encodeToString(chunk, Base64.NO_WRAP))
-                            .put("mimeType", "audio/pcm;rate=16000")
-                    ))
+                    val now = System.currentTimeMillis()
+                    val playbackActive = isPlaybackActive(now)
+                    val playbackEndedAt = maxOf(lastPlaybackEndMs, playbackUntilMs)
+                    val hangoverActive = !playbackActive && playbackEndedAt > 0L &&
+                        now - playbackEndedAt < LiveEchoGate.HANGOVER_MS
+                    val result = echoGate.process(chunk, playbackActive, hangoverActive)
+                    when (result.decision) {
+                        LiveEchoGate.Decision.SEND_RAW -> sendMicChunk(chunk)
+                        LiveEchoGate.Decision.SEND_SILENCE -> sendMicChunk(ByteArray(chunk.size))
+                        LiveEchoGate.Decision.BARGE_IN -> {
+                            suppressCurrentTurn = true
+                            clearPlayback()
+                            speaking = false
+                            main.post { setStatus("● PRZERWANO — słucham, sir") }
+                            result.preRoll.forEach { sendMicChunk(it) }
+                        }
+                    }
                 } else if (read < 0) {
                     break
                 }
@@ -474,7 +533,7 @@ class LiveActivity : ComponentActivity() {
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
@@ -485,7 +544,7 @@ class LiveActivity : ComponentActivity() {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(maxOf(minBuffer, OUTPUT_RATE))
+            .setBufferSizeInBytes(maxOf(minBuffer, OUTPUT_RATE / 2))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         player = track
@@ -501,8 +560,40 @@ class LiveActivity : ComponentActivity() {
         }.apply { name = "stark-live-speaker"; start() }
     }
 
+    private fun isPlaybackActive(now: Long = System.currentTimeMillis()): Boolean =
+        audioQueue.isNotEmpty() || now < playbackUntilMs
+
+    private fun sendMicChunk(chunk: ByteArray) {
+        sendRealtime(JSONObject().put(
+            "audio", JSONObject()
+                .put("data", Base64.encodeToString(chunk, Base64.NO_WRAP))
+                .put("mimeType", "audio/pcm;rate=16000")
+        ))
+    }
+
+    private fun interruptJarvis() {
+        if (!setupComplete) {
+            setStatus("Najpierw uruchom START LIVE, sir.")
+            return
+        }
+        suppressCurrentTurn = true
+        clearPlayback()
+        speaking = false
+        echoGate.reset()
+        setStatus("● PRZERWANO — słucham, sir")
+    }
+
+    private fun cycleSensitivity() {
+        prefs.liveBargeSensitivity = LiveEchoGate.nextSensitivity(prefs.liveBargeSensitivity)
+        echoGate = LiveEchoGate(prefs.liveBargeSensitivity)
+        sensitivityButton.text = "PRZERYWANIE: ${prefs.liveBargeSensitivity.uppercase(Locale.ROOT)}"
+        setStatus("Czułość przerywania: ${prefs.liveBargeSensitivity}. Na głośniku zalecana normalna lub niska.")
+    }
+
     private fun clearPlayback() {
         audioQueue.clear()
+        playbackUntilMs = 0L
+        lastPlaybackEndMs = System.currentTimeMillis()
         try {
             player?.pause()
             player?.flush()
@@ -521,6 +612,17 @@ class LiveActivity : ComponentActivity() {
         try { echoCanceler?.release() } catch (_: Exception) {
         }
         echoCanceler = null
+        try { noiseSuppressor?.release() } catch (_: Exception) {
+        }
+        noiseSuppressor = null
+        try { gainControl?.release() } catch (_: Exception) {
+        }
+        gainControl = null
+        echoGate.reset()
+        suppressCurrentTurn = false
+        speaking = false
+        playbackUntilMs = 0L
+        lastPlaybackEndMs = 0L
         playing.set(false)
         audioQueue.clear()
         try { player?.pause(); player?.flush(); player?.stop(); player?.release() } catch (_: Exception) {
@@ -547,6 +649,7 @@ class LiveActivity : ComponentActivity() {
             setStatus("Najpierw uruchom START LIVE, sir.")
             return
         }
+        suppressCurrentTurn = true
         clearPlayback()
         sendRealtime(JSONObject().put("text", text))
         appendTranscript("Ty", text)
@@ -643,6 +746,10 @@ class LiveActivity : ComponentActivity() {
     }
 
     private fun stopSocketOnly() {
+        if (setupComplete) {
+            try { sendRealtime(JSONObject().put("audioStreamEnd", true)) } catch (_: Exception) {
+            }
+        }
         try { socket?.close(1000, "restart") } catch (_: Exception) {
         }
         socket = null
