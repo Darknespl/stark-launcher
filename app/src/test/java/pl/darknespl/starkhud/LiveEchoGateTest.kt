@@ -29,18 +29,18 @@ class LiveEchoGateTest {
     @Test
     fun sustainedLoudSpeechInterruptsAfterConfirmation() {
         val gate = LiveEchoGate("normalna")
-        var result = gate.process(frame(6_000), playbackActive = true, hangoverActive = false)
+        var result = gate.process(frame(10_000), playbackActive = true, hangoverActive = false)
         repeat(10) {
-            result = gate.process(frame(6_000), playbackActive = true, hangoverActive = false)
+            result = gate.process(frame(10_000), playbackActive = true, hangoverActive = false)
             assertEquals(LiveEchoGate.Decision.SEND_SILENCE, result.decision)
         }
-        result = gate.process(frame(6_000), playbackActive = true, hangoverActive = false)
+        result = gate.process(frame(10_000), playbackActive = true, hangoverActive = false)
         assertEquals(LiveEchoGate.Decision.BARGE_IN, result.decision)
         assertTrue(result.preRoll.isNotEmpty())
         // Once open, following speech goes through raw.
         assertEquals(
             LiveEchoGate.Decision.SEND_RAW,
-            gate.process(frame(6_000), playbackActive = true, hangoverActive = false).decision
+            gate.process(frame(10_000), playbackActive = true, hangoverActive = false).decision
         )
     }
 
@@ -77,11 +77,11 @@ class LiveEchoGateTest {
     @Test
     fun resetClearsCandidateAndSensitivityCycles() {
         val gate = LiveEchoGate("normalna")
-        repeat(11) { gate.process(frame(6_000), playbackActive = true, hangoverActive = false) }
+        repeat(11) { gate.process(frame(10_000), playbackActive = true, hangoverActive = false) }
         gate.reset()
         assertEquals(
             LiveEchoGate.Decision.SEND_SILENCE,
-            gate.process(frame(6_000), playbackActive = true, hangoverActive = false).decision
+            gate.process(frame(10_000), playbackActive = true, hangoverActive = false).decision
         )
         assertEquals("wysoka", LiveEchoGate.nextSensitivity("normalna"))
         assertEquals("niska", LiveEchoGate.nextSensitivity("wysoka"))
