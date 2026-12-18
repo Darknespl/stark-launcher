@@ -35,8 +35,10 @@ Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
 - **Jarvis na żywo:** panel kontrolny → „JARVIS LIVE”, Ustawienia → Jarvis
   na żywo albo komenda „jarvis live”. Prawdziwa sesja Gemini Live
   (`BidiGenerateContent`) przez WebSocket: mikrofon 16 kHz PCM, odpowiedź
-  24 kHz PCM, transkrypcje, przerywanie Jarvisa w trakcie odpowiedzi,
-  status połączenia/słuchania/mówienia i przycisk STOP. Kamera jest osobno
+  24 kHz PCM, transkrypcje, przerywanie Jarvisa w trakcie odpowiedzi
+  (lokalna bramka echa chroni przed samoprzerywaniem na głośniku; czułość
+  niska/normalna/wysoka i przycisk PRZERWIJ na ekranie Live), status
+  połączenia/słuchania/mówienia i przycisk STOP. Kamera jest osobno
   włączana, pokazuje wyraźny wskaźnik i wysyła JPEG maks. 1 fps tylko podczas
   sesji; przyciski „Co widzisz?”, „Przeczytaj to” i „Przetłumacz napis”
   działają w tej samej sesji. Stark HUD nie zapisuje audio/wideo. Dostępność

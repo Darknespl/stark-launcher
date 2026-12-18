@@ -346,6 +346,10 @@ class EffectsPanel(a: MainActivity, host: FrameLayout) :
         }
         row("Model Live", a.prefs.liveModel) { a.askLiveModel { refresh() } }
         row("Głos Live", a.prefs.liveVoice) { a.cycleLiveVoice(); refresh() }
+        row("Przerywanie Live", a.prefs.liveBargeSensitivity) {
+            a.prefs.liveBargeSensitivity = LiveEchoGate.nextSensitivity(a.prefs.liveBargeSensitivity)
+            refresh()
+        }
         row("Jarvis widzi ekran", "OTWÓRZ ›") {
             hide()
             a.openScreenPanel()

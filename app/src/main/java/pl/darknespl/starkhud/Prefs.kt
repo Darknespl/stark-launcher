@@ -286,6 +286,10 @@ class Prefs(ctx: Context) {
         get() = p.getString("liveVoice", "Charon") ?: "Charon"
         set(v) = p.edit().putString("liveVoice", v).apply()
 
+    var liveBargeSensitivity: String
+        get() = LiveEchoGate.normalizeSensitivity(p.getString("liveBargeSensitivity", LiveEchoGate.SENSITIVITY_NORMAL) ?: LiveEchoGate.SENSITIVITY_NORMAL)
+        set(v) = p.edit().putString("liveBargeSensitivity", LiveEchoGate.normalizeSensitivity(v)).apply()
+
     var tasks: String
         get() = p.getString("tasks", "") ?: ""
         set(v) = p.edit().putString("tasks", v).apply()
