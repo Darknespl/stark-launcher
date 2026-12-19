@@ -21,8 +21,6 @@ object Updater {
 
     /** Zapasowe źródło: GitHub Releases (gdy serwer Stark Control nie działa). */
     const val API = "https://api.github.com/repos/Darknespl/stark-launcher/releases/latest"
-    const val APK = "https://github.com/Darknespl/stark-launcher/releases/download/latest/StarkHUD.apk"
-    const val RELEASES_PAGE = "https://github.com/Darknespl/stark-launcher/releases/latest"
 
     class Release(
         val build: Int?,
@@ -70,7 +68,9 @@ object Updater {
             val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val build = Helpers.parseBuildNumber(json.optString("name"))
                 ?: UpdateLogic.parseVersionBuild(json.optString("tag_name"))
-            var apkUrl = APK
+            var apkUrl = ""
+            var size = 0L
+            var sha256 = ""
             val assets = json.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
@@ -78,11 +78,23 @@ object Updater {
                     if (asset.optString("name") == "StarkHUD.apk") {
                         val url = asset.optString("browser_download_url")
                         if (url.startsWith("https://")) apkUrl = url
+                        size = asset.optLong("size", 0L)
+                        sha256 = asset.optString("digest").removePrefix("sha256:").lowercase()
                         break
                     }
                 }
             }
-            return Release(build, apkUrl, UpdateLogic.Source.GITHUB)
+            if (apkUrl.isEmpty()) {
+                throw IllegalStateException("GitHub: wydanie nie zawiera pliku StarkHUD.apk")
+            }
+            return Release(
+                build = build,
+                apkUrl = apkUrl,
+                source = UpdateLogic.Source.GITHUB,
+                notes = json.optString("body").take(500),
+                size = size,
+                sha256 = sha256
+            )
         } finally {
             c.disconnect()
         }
@@ -94,11 +106,16 @@ object Updater {
      * GitHub. Źródło jest zawsze jawne w wyniku (Release.source).
      */
     fun check(): Release {
-        try {
-            return starkControlRelease()
+        val stark = try {
+            starkControlRelease()
         } catch (_: Exception) {
-            return githubRelease()
+            null
         }
+        if (stark != null) return stark
+        val github = githubRelease()
+        // Stark Control niedostępny: dopiero wtedy zapasowy GitHub.
+        check(UpdateLogic.chooseSource(null, github.build, 0) == UpdateLogic.Source.GITHUB)
+        return github
     }
 
     fun latestRelease(): Release = check()
@@ -109,14 +126,6 @@ object Updater {
     fun currentBuild(ctx: Context): Int {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
         return if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode.toInt() else pi.versionCode
-    }
-
-    fun openInBrowser(ctx: Context) {
-        try {
-            val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(RELEASES_PAGE)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i)
-        } catch (_: Exception) {
-        }
     }
 
     private fun sha256Hex(file: File): String {
@@ -159,22 +168,32 @@ object Updater {
         } finally {
             c.disconnect()
         }
-        if (release.source == UpdateLogic.Source.STARK_CONTROL) {
-            val manifest = UpdateLogic.Manifest(
-                build = release.build ?: 0,
-                version = "build-${release.build}",
-                packageUrl = release.apkUrl,
-                sha256 = release.sha256,
-                size = release.size,
-                notes = release.notes
+        // Weryfikacja rozmiaru i SHA256, gdy źródło je podaje (Stark Control
+        // zawsze, GitHub przez digest assetu). Przy niezgodności plik znika
+        // i nic nie trafia do instalatora.
+        if (release.size > 0 && target.length() != release.size) {
+            target.delete()
+            throw IllegalStateException(
+                "Pobrany plik aktualizacji ma zły rozmiar " +
+                    "(${target.length()} zamiast ${release.size} bajtów). Instalacja przerwana."
             )
-            if (!UpdateLogic.verifyDownload(target.length(), sha256Hex(target), manifest)) {
-                target.delete()
-                throw IllegalStateException(
-                    "Pobrany plik aktualizacji nie zgadza się z manifestem serwera " +
-                        "(rozmiar albo suma SHA256). Instalacja przerwana dla bezpieczeństwa."
-                )
-            }
+        }
+        if (UpdateLogic.isValidSha256(release.sha256) &&
+            sha256Hex(target) != release.sha256.lowercase()
+        ) {
+            target.delete()
+            throw IllegalStateException(
+                "Pobrany plik aktualizacji nie zgadza się z sumą SHA256 źródła " +
+                    "${release.source.label}. Instalacja przerwana dla bezpieczeństwa."
+            )
+        }
+        if (release.source == UpdateLogic.Source.STARK_CONTROL &&
+            !UpdateLogic.isValidSha256(release.sha256)
+        ) {
+            target.delete()
+            throw IllegalStateException(
+                "Manifest Stark Control nie zawiera prawidłowej sumy SHA256. Instalacja przerwana."
+            )
         }
         return target
     }
@@ -224,10 +243,20 @@ class UpdateReceiver : BroadcastReceiver() {
                     }
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> {}
+            PackageInstaller.STATUS_SUCCESS -> {
+                Toast.makeText(context, "Stark HUD zaktualizowany.", Toast.LENGTH_LONG).show()
+            }
             else -> {
-                Toast.makeText(context, "Otwieram pobieranie aktualizacji…", Toast.LENGTH_LONG).show()
-                Updater.openInBrowser(context)
+                val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+                val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                    ?.takeIf { it.isNotBlank() }
+                val message = if (detail != null) {
+                    "Instalacja aktualizacji nie powiodła się: $detail"
+                } else {
+                    "Instalacja aktualizacji nie powiodła się (status $status). " +
+                        "Spróbuj ponownie z Ustawienia → System → Aktualizacje."
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         }
     }

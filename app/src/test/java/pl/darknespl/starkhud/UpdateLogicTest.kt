@@ -67,6 +67,38 @@ class UpdateLogicTest {
     }
 
     @Test
+    fun starkControlWinsEvenWhenGithubBuildIsHigher() {
+        // Telefon #80, Stark Control #84, GitHub #88 -> instalujemy ze Stark Control.
+        assertEquals(
+            UpdateLogic.Source.STARK_CONTROL,
+            UpdateLogic.chooseSource(starkBuild = 84, githubBuild = 88, currentBuild = 80)
+        )
+    }
+
+    @Test
+    fun githubOnlyWhenStarkControlUnavailable() {
+        assertEquals(
+            UpdateLogic.Source.GITHUB,
+            UpdateLogic.chooseSource(starkBuild = null, githubBuild = 88, currentBuild = 80)
+        )
+        assertNull(UpdateLogic.chooseSource(starkBuild = null, githubBuild = null, currentBuild = 80))
+    }
+
+    @Test
+    fun noGithubOfferWhenStarkControlIsCurrent() {
+        // Stark Control działa i jest aktualny/równy -> nie proponujemy GitHuba
+        // mimo wyższego numeru zapasowego wydania.
+        assertEquals(
+            UpdateLogic.Source.STARK_CONTROL,
+            UpdateLogic.chooseSource(starkBuild = 84, githubBuild = 88, currentBuild = 84)
+        )
+        assertEquals(
+            UpdateLogic.Decision.EQUAL,
+            UpdateLogic.decide(84, 84)
+        )
+    }
+
+    @Test
     fun verifyDownloadChecksSizeAndSha() {
         val m = UpdateLogic.parseManifest(manifestJson())!!
         assertTrue(UpdateLogic.verifyDownload(m.size, sha, m))
