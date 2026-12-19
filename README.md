@@ -114,8 +114,15 @@ Aktualizacje: aplikacja sprawdza najpierw własny serwer **Stark Control**
 `https://54-37-223-37.sslip.io/updates/stark-hud/stable/manifest.json`)
 i proponuje instalację nowszego builda. Pobrany APK jest weryfikowany
 rozmiarem i sumą SHA256 z manifestu przed przekazaniem do instalatora.
-Gdy serwer Stark Control jest niedostępny albo manifest jest nieprawidłowy,
-aplikacja przechodzi zapasowo na najnowsze wydanie z GitHuba — źródło
+Stark Control jest źródłem głównym zawsze, gdy manifest jest osiągalny
+i prawidłowy — nawet jeśli zapasowe wydanie GitHuba ma wyższy numer
+(numeracja GitHuba rośnie szybciej, bo liczy każde uruchomienie CI).
+Dopiero gdy serwer Stark Control jest niedostępny albo manifest jest
+nieprawidłowy, aplikacja przechodzi zapasowo na najnowsze wydanie
+z GitHuba i pobiera asset `StarkHUD.apk` bezpośrednio w aplikacji.
+Kliknięcie „Instaluj” nigdy nie otwiera przeglądarki ani strony wydania;
+przy błędzie aplikacja pokazuje dokładny powód i pozwala spróbować
+ponownie. Źródło
 aktualizacji jest zawsze pokazane w dialogu i w **Ustawienia → System →
 Źródło aktualizacji** (razem z serwerem, kanałem i ostatnim sprawdzeniem).
 Poprzednie wydania zostają w GitHub Releases, więc można wrócić do

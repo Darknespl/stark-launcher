@@ -102,6 +102,21 @@ object UpdateLogic {
         return Manifest(build, version, packageUrl, sha, size, notes)
     }
 
+    /**
+     * Wybór źródła aktualizacji. Stark Control jest źródłem głównym zawsze,
+     * gdy jego manifest jest osiągalny i prawidłowy (starkBuild != null) —
+     * nawet jeśli zapasowy GitHub ma wyższy numer builda (numeracja GitHuba
+     * rośnie szybciej, bo liczy każde uruchomienie CI). GitHub wchodzi tylko,
+     * gdy Stark Control jest niedostępny albo manifest jest nieprawidłowy.
+     * Gdy Stark Control działa i ma wersję równą albo starszą niż telefon,
+     * nie proponujemy GitHuba.
+     */
+    fun chooseSource(starkBuild: Int?, githubBuild: Int?, currentBuild: Int): Source? = when {
+        starkBuild != null -> Source.STARK_CONTROL
+        githubBuild != null -> Source.GITHUB
+        else -> null
+    }
+
     fun decide(currentBuild: Int, latestBuild: Int?): Decision = when {
         latestBuild == null -> Decision.UNKNOWN
         latestBuild > currentBuild -> Decision.NEWER

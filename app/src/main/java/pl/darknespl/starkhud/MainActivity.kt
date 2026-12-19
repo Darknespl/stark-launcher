@@ -1863,19 +1863,43 @@ class MainActivity : Activity(), HudView.Listener {
 
     private fun installUpdate() {
         val release = pendingRelease
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            say("Najpierw zezwól Stark HUD na instalowanie aplikacji, sir. Otwieram ustawienie.")
+            try {
+                startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Exception) {
+                say("Nie udało się otworzyć ustawienia instalacji. Włącz je ręcznie: " +
+                    "Ustawienia telefonu → Aplikacje → Stark HUD → Zainstaluj nieznane aplikacje.")
+            }
+            return
+        }
         say("Pobieram aktualizację ze źródła ${release?.source?.label ?: "Stark Control"}, sir...")
         Thread {
             try {
                 Updater.downloadAndInstall(applicationContext, release)
-                runOnUiThread { say("Zatwierdź instalację. Jeśli telefon zapyta, zezwól Stark HUD na instalowanie aplikacji.") }
+                runOnUiThread { say("Pobrano ze źródła ${release?.source?.label ?: "Stark Control"}. Zatwierdź instalację, sir.") }
             } catch (e: Exception) {
                 runOnUiThread {
                     val detail = e.message?.takeIf { it.isNotBlank() }
-                    if (detail != null && detail.contains("SHA256")) {
-                        say(detail)
-                    } else {
-                        say("Nie udało się automatycznie. Otwieram link do pobrania.")
-                        safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES_PAGE)))
+                        ?: e.javaClass.simpleName
+                    val source = release?.source?.label ?: "Stark Control"
+                    say("Aktualizacja ze źródła $source nie powiodła się: $detail")
+                    if (!isFinishing) {
+                        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle("Aktualizacja nie powiodła się")
+                            .setMessage(
+                                "Źródło: $source\n\n$detail\n\n" +
+                                    "Nic nie zostało zainstalowane. Możesz spróbować ponownie — " +
+                                    "aktualizacja pobiera się w aplikacji, bez przeglądarki."
+                            )
+                            .setPositiveButton("Spróbuj ponownie") { _, _ -> installUpdate() }
+                            .setNegativeButton("Zamknij", null)
+                            .show()
                     }
                 }
             }
