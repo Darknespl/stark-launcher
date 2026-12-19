@@ -1,5 +1,6 @@
 package pl.darknespl.starkhud
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -20,6 +21,9 @@ class StarkTileService : TileService() {
         updateTile()
     }
 
+    // PendingIntent variant is used on Android 14+; Intent variant is the
+    // only available API on older supported versions.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val intent = Intent(this, MainActivity::class.java)
