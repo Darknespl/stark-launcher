@@ -129,6 +129,39 @@ tymczasowy, a testowy VPS wygasa 2026-12-26 (odnawianie ręczne) — po
 przepięciu na własną domenę trzeba zaktualizować adres serwera w aplikacji;
 do tego czasu zapasowy GitHub chroni aktualizacje przed awarią serwera.
 
+### Stały podpis APK i jednorazowa migracja
+
+Każdy build Stark HUD — z GitHub Actions, ze Stark Build na VPS i lokalny —
+jest podpisywany tym samym wspólnym certyfikatem z pliku
+`keystore/debug.keystore` w repozytorium (jawny `signingConfig` w
+`app/build.gradle.kts`). To ważne, bo Android instaluje aktualizację tylko
+wtedy, gdy jej podpis zgadza się z podpisem zainstalowanej wersji; inny
+certyfikat kończy się komunikatem „Nie zainstalowano aplikacji”.
+
+Wcześniejsze buildy z GitHub Actions były podpisywane losowym certyfikatem
+generowanym na maszynie CI, więc wersja zainstalowana z GitHuba (np. 1.0.70)
+nie przyjmie aktualizacji podpisanej wspólnym kluczem. Potrzebna jest
+jednorazowa migracja z zachowaniem ustawień:
+
+1. W starej wersji wyeksportuj kopię ustawień z hasłem (panel
+   **BEZPIECZEŃSTWO** → eksport kopii z hasłem) i zapisz plik poza
+   aplikacją, np. w folderze Pobrane. Zapamiętaj hasło kopii.
+2. Pobierz nowy APK podpisany wspólnym kluczem (build-77 lub nowszy ze
+   Stark Control) i miej go pod ręką przed odinstalowaniem.
+3. Odinstaluj starą wersję Stark HUD. Ustawienia launchera domyślnego
+   wrócą tymczasowo do systemowego launchera — to normalne.
+4. Zainstaluj pobrany APK i otwórz Stark HUD.
+5. Zaimportuj kopię ustawień z hasłem (panel **BEZPIECZEŃSTWO** → import),
+   aby odzyskać ustawienia i protokoły.
+6. Ustaw Stark HUD ponownie jako domyślny ekran główny i nadaj od nowa
+   uprawnienia dla funkcji, z których korzystasz (**Ustawienia →
+   Uprawnienia krok po kroku**). Klucz Gemini API nie jest w kopii —
+   wpisz go ponownie w aplikacji.
+
+Po tej migracji kolejne aktualizacje — ze Stark Control i zapasowo
+z GitHuba — będą instalować się normalnie, bez odinstalowywania
+i bez utraty ustawień, bo wszystkie buildy mają ten sam podpis.
+
 ## Uprawnienia — po co są
 
 | Uprawnienie | Funkcja |
@@ -193,15 +226,22 @@ Wymagane: JDK 17 i Android SDK (platforma 36).
 ```
 
 Fonty i model wykrywania dłoni pobiera workflow CI; lokalnie aplikacja działa
-też bez nich (fonty systemowe, brak gestów w warsztacie).
+też bez nich (fonty systemowe, brak gestów w warsztacie). Do podpisania APK
+wymagany jest plik `keystore/debug.keystore` z repozytorium — bez niego
+build kończy się błędem podpisu (świadomie, żeby nie powstał APK z innym
+certyfikatem niż wydania).
 
 ## Znane ograniczenia
 
 - APK jest budowany jako **debug** i podpisywany wspólnym kluczem debug
-  z repozytorium — dzięki temu aktualizacje instalują się na poprzednią
-  wersję. Gradle ma przygotowaną opcjonalną konfigurację release czytaną
-  z sekretów środowiskowych, ale workflow nadal buduje debug; aktywacja
-  własnego klucza wymaga sekretów GitHub Actions, zmiany workflow i jednorazowej
+  z repozytorium (`keystore/debug.keystore`, jawny `signingConfig`
+  w `app/build.gradle.kts`) — ten sam certyfikat mają buildy z GitHub
+  Actions, ze Stark Build i lokalne, więc aktualizacje instalują się na
+  poprzednią wersję. Build bez tego pliku keystore celowo kończy się
+  błędem podpisu, zamiast po cichu użyć innego klucza. Gradle ma
+  przygotowaną opcjonalną konfigurację release czytaną z sekretów
+  środowiskowych, ale workflow nadal buduje debug; aktywacja własnego
+  klucza wymaga sekretów GitHub Actions, zmiany workflow i jednorazowej
   reinstalacji po eksporcie kopii z hasłem.
 - Gemini Live jest usługą preview i zależy od modelu/limitów klucza Gemini.
   Sesja może zostać zakończona przez serwer; aplikacja pokazuje błąd po polsku

@@ -36,10 +36,25 @@ android {
     }
 
     signingConfigs {
-        // Optional future release signing. The current CI still builds the
-        // debug APK with the existing signature, so updates install over #56.
-        // A private key is never stored in this repository; CI would inject it
-        // from GitHub Secrets and point STARK_KEYSTORE_FILE at a temp file.
+        // Stały podpis dla każdego buildu (GitHub Actions, Stark Build,
+        // lokalnie): jawnie wskazujemy wspólny keystore z repozytorium.
+        // Bez tego AGP generuje losowy certyfikat debug na każdej maszynie
+        // CI, a Android odrzuca aktualizację podpisaną innym certyfikatem
+        // niż zainstalowana wersja („Nie zainstalowano aplikacji”).
+        // Plik keystore/debug.keystore musi istnieć — bez niego build
+        // świadomie kończy się błędem podpisu zamiast po cichu podpisać
+        // APK innym kluczem i zepsuć aktualizacje.
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        // Optional future release signing. A private key is never stored in
+        // this repository; CI would inject it from GitHub Secrets and point
+        // STARK_KEYSTORE_FILE at a temp file. Until that migration happens,
+        // the release build type falls back to the same shared debug
+        // certificate below, so every APK stays installable as an update.
         val releaseStore = System.getenv("STARK_KEYSTORE_FILE")
         if (!releaseStore.isNullOrBlank()) {
             create("release") {
@@ -52,9 +67,13 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         getByName("release") {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 
