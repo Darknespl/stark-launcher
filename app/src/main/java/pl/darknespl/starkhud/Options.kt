@@ -200,6 +200,19 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
             a.startOnboarding()
         }
         row("Aktualizacje", "SPRAWDŹ ›") { a.checkUpdatesPublic() }
+        row(
+            "Źródło aktualizacji",
+            (p.updateSource.ifBlank { "Stark Control" }) + " · ${Updater.CHANNEL} ›"
+        ) { a.checkUpdatesPublic() }
+        row("Serwer aktualizacji", "54-37-223-37.sslip.io") { a.checkUpdatesPublic() }
+        row(
+            "Ostatnie sprawdzenie",
+            if (p.lastUpdateCheck > 0) {
+                java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale("pl", "PL"))
+                    .format(java.util.Date(p.lastUpdateCheck)) +
+                    if (p.updateResult.isNotBlank()) " · ${p.updateResult}" else ""
+            } else "jeszcze nie sprawdzano"
+        ) { a.checkUpdatesPublic() }
         row("Raport z warsztatu (co nowego)", "›") {
             hide()
             Workshop.showChanges(a)

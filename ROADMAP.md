@@ -48,5 +48,8 @@ Play Protect: skanowanie wyłączone przez użytkownika, żeby agent (ułatwieni
 - ✅ Bezpieczeństwo: kopie z hasłem i lokalne szyfrowane, biometria/PIN, diagnostyka, status podpisu i ścieżka migracji klucza release.
 - ✅ Radar OpenStreetMap, napisy w hełmie, hologram Pepper’s ghost, TV SSDP/DIAL/WoL, „gdzie jest telefon” na podwójny gwizd/klaśnięcie.
 
+## Aktualizacje z własnego serwera
+- ✅ Aktualizacje Stark HUD ze Stark Control (kanał stable, manifest HTTPS, weryfikacja rozmiaru i SHA256 APK przed instalacją, status źródła w ustawieniach) z jawnym zapasowym GitHubem, gdy serwer jest niedostępny. Nowe APK publikuje się w panelu Stark Control jako `stark-hud` / `stable` / `build-N`. Adres `sslip.io` jest tymczasowy, testowy VPS wygasa 2026-12-26; docelowo własna domena i aktualizacja adresu serwera w aplikacji.
+
 ## Skreślone
 - Funkcje samochodowe, w tym czarna skrzynka w aucie.
