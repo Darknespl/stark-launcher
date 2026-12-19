@@ -52,9 +52,12 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
     }
 
     private fun row(title: String, value: String, action: () -> Unit) {
+        // Długie wartości (np. status aktualizacji) schodzą pod etykietę,
+        // żeby tytuł nie łamał się w środku słowa na wąskim ekranie.
+        val stacked = value.length > 18
         val r = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (stacked) Gravity.START else Gravity.CENTER_VERTICAL
             background = Holo.frame(a, 0x0C)
             setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12))
             setOnClickListener {
@@ -63,8 +66,16 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
                 refresh()
             }
         }
-        r.addView(Holo.label(a, title, 15f, Holo.WHITE), LinearLayout.LayoutParams(0, Holo.WRAP, 1f))
-        r.addView(Holo.label(a, value, 13f, Holo.CYAN, Fonts.mono))
+        r.addView(
+            Holo.label(a, title, 15f, Holo.WHITE),
+            if (stacked) LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP)
+            else LinearLayout.LayoutParams(0, Holo.WRAP, 1f)
+        )
+        r.addView(
+            Holo.label(a, value, 13f, Holo.CYAN, Fonts.mono),
+            if (stacked) LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP).apply { topMargin = a.dp(4) }
+            else LinearLayout.LayoutParams(Holo.WRAP, Holo.WRAP)
+        )
         val lp = LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP).apply { bottomMargin = a.dp(6) }
         list.addView(r, lp)
     }
