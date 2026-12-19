@@ -1,6 +1,9 @@
 package pl.darknespl.starkhud
 
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
@@ -26,6 +29,9 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
     private val fullHudBtn: TextView
     private val shieldBtn: TextView
     private val brightness: SeekBar
+    private val volume: SeekBar
+    private val dndBtn: TextView
+    private val tylkoBtn: TextView
     private val notifBox: LinearLayout
     private val scrollView: ScrollView
     private val onNotif: () -> Unit = { if (isShown) renderNotifs() }
@@ -253,22 +259,52 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
         }
         root.addView(row14)
 
-        root.addView(Holo.label(a, "JASNOŚĆ OKNA HUD", 11f, Holo.SOFT).apply {
+        val row15 = row()
+        tylkoBtn = tile(row15, "TYLKO\nSTARK") {
+            hide()
+            a.openTylkoStarkPanel()
+        }
+        dndBtn = tile(row15, "NIE\nPRZESZKADZAĆ") {
+            toggleDnd()
+            refresh()
+        }
+        tile(row15, "TRYB\nSAMOLOTOWY") {
+            a.safeStart(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
+        }
+        root.addView(row15)
+
+        root.addView(Holo.label(a, "JASNOŚĆ", 11f, Holo.SOFT).apply {
             letterSpacing = 0.15f
             setPadding(a.dp(4), a.dp(16), 0, 0)
         })
         brightness = SeekBar(a).apply {
             max = 99
-            contentDescription = "Jasność okna Stark HUD"
+            contentDescription = "Jasność Stark HUD"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) a.setHudBrightness((progress + 1) / 100f)
+                    if (fromUser) setBrightness((progress + 1) / 100f)
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
         root.addView(brightness, LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP))
+
+        root.addView(Holo.label(a, "GŁOŚNOŚĆ MULTIMEDIÓW", 11f, Holo.SOFT).apply {
+            letterSpacing = 0.15f
+            setPadding(a.dp(4), a.dp(12), 0, 0)
+        })
+        volume = SeekBar(a).apply {
+            contentDescription = "Głośność multimediów"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) setVolume(progress)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        root.addView(volume, LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP))
 
         root.addView(Holo.label(a, "^  zamknij", 13f, Holo.SOFT).apply {
             gravity = Gravity.CENTER
@@ -336,7 +372,17 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
             notifBox.addView(Holo.label(a, "Brak nowych powiadomień, sir.", 13f, Holo.SOFT).apply { setPadding(a.dp(4), a.dp(8), 0, a.dp(4)) })
             return
         }
-        for (it in items.take(12)) {
+        val groups = TylkoStarkLogic.groupNotifications(items.take(24), { it.pkg }, { it.app }, { it.groupKey })
+        var shown = 0
+        for (group in groups) {
+            if (shown >= 12) break
+            notifBox.addView(Holo.label(a, group.label.uppercase(Locale("pl", "PL")) + "  ·  " + group.items.size, 10f, Holo.CYAN).apply {
+                letterSpacing = 0.12f
+                setPadding(a.dp(4), a.dp(10), 0, a.dp(2))
+            })
+            for (it in group.items) {
+                if (shown >= 12) break
+                shown++
             val card = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(a.dp(12), a.dp(10), a.dp(8), a.dp(10))
@@ -354,21 +400,127 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
             col.addView(Holo.label(a, it.app.uppercase(Locale("pl", "PL")) + "  ·  " + ago(it.time), 10f, Holo.SOFT).apply { letterSpacing = 0.1f })
             if (it.title.isNotEmpty()) col.addView(Holo.label(a, it.title, 14f, Holo.WHITE, Fonts.display).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
             if (it.text.isNotEmpty()) col.addView(Holo.label(a, it.text, 13f, Holo.SOFT).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END })
+            if (it.actions.isNotEmpty() || it.clearable) {
+                val actions = LinearLayout(a).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, a.dp(7), 0, 0)
+                }
+                for (action in it.actions.take(3)) {
+                    actions.addView(Holo.label(a, action.title.uppercase(Locale("pl", "PL")), 11f, Holo.CYAN, Fonts.display).apply {
+                        background = Holo.frame(a, 0x18)
+                        setPadding(a.dp(9), a.dp(6), a.dp(9), a.dp(6))
+                        contentDescription = "Akcja powiadomienia: ${action.title}"
+                        setOnClickListener { _ ->
+                            NotifService.runAction(a, it, action)
+                            refresh()
+                        }
+                    }, LinearLayout.LayoutParams(Holo.WRAP, Holo.WRAP).apply { marginEnd = a.dp(6) })
+                }
+                if (it.clearable) {
+                    actions.addView(Holo.label(a, "WYCISZ 1 H", 11f, Holo.SOFT, Fonts.display).apply {
+                        background = Holo.frame(a, 0x10)
+                        setPadding(a.dp(9), a.dp(6), a.dp(9), a.dp(6))
+                        contentDescription = "Wycisz powiadomienie na godzinę"
+                        setOnClickListener { _ ->
+                            NotifService.snooze(it, 1)
+                            a.say("Powiadomienie wyciszone na godzinę, sir.")
+                        }
+                    })
+                }
+                col.addView(actions)
+            }
             card.addView(col, LinearLayout.LayoutParams(0, Holo.WRAP, 1f))
             if (it.clearable) card.addView(Holo.label(a, "×", 20f, Holo.SOFT).apply {
                 setPadding(a.dp(10), 0, a.dp(4), 0)
+                contentDescription = "Odrzuć powiadomienie"
                 setOnClickListener { _ -> NotifService.dismiss(it) }
             })
             notifBox.addView(card, LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP).apply { topMargin = a.dp(6) })
+            }
         }
-        if (items.size > 12) notifBox.addView(Holo.label(a, "+ ${items.size - 12} więcej", 11f, Holo.SOFT).apply { setPadding(a.dp(4), a.dp(6), 0, 0) })
+        if (items.size > shown) notifBox.addView(Holo.label(a, "+ ${items.size - shown} więcej", 11f, Holo.SOFT).apply { setPadding(a.dp(4), a.dp(6), 0, 0) })
+    }
+
+    private fun currentBrightness(): Float {
+        if (Settings.System.canWrite(a)) {
+            return try {
+                (Settings.System.getInt(a.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f)
+                    .coerceIn(0.01f, 1f)
+            } catch (_: Exception) {
+                a.hudBrightness()
+            }
+        }
+        return a.hudBrightness()
+    }
+
+    private fun setBrightness(value: Float) {
+        val v = value.coerceIn(0.01f, 1f)
+        if (Settings.System.canWrite(a)) {
+            try {
+                Settings.System.putInt(
+                    a.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(
+                    a.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    (v * 255f).toInt().coerceIn(1, 255)
+                )
+                return
+            } catch (_: Exception) {
+            }
+        }
+        a.setHudBrightness(v)
+    }
+
+    private fun setVolume(value: Int) {
+        try {
+            val audio = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun isDndOn(): Boolean = try {
+        val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun dndLabel(): String = try {
+        val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        when {
+            !nm.isNotificationPolicyAccessGranted -> "USTAW"
+            isDndOn() -> "WŁ."
+            else -> "WYŁ."
+        }
+    } catch (_: Exception) {
+        "USTAW"
+    }
+
+    private fun toggleDnd() {
+        try {
+            val nm = a.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!nm.isNotificationPolicyAccessGranted) {
+                a.safeStart(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                return
+            }
+            nm.setInterruptionFilter(
+                if (isDndOn()) NotificationManager.INTERRUPTION_FILTER_ALL
+                else NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            )
+        } catch (_: Exception) {
+            a.safeStart(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        }
     }
 
     fun refresh() {
         clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         status.text = "SIEĆ: " + a.networkLabel() + "   |   DŹWIĘK: " + a.soundModeLabel() +
             "   |   BATERIA: " + a.batteryLabel() +
-            if (a.prefs.fullHud) "   |   PEŁNY HUD" else ""
+            if (a.prefs.tylkoStark) "   |   TYLKO STARK" else if (a.prefs.fullHud) "   |   PEŁNY HUD" else ""
         torchBtn.text = if (a.torchOn) "LATARKA\nWŁ." else "LATARKA\nWYŁ."
         torchBtn.background = Holo.frame(a, if (a.torchOn) 0x44 else 0x14)
         soundBtn.text = "DŹWIĘK\n" + a.soundModeLabel()
@@ -378,7 +530,14 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
         fullHudBtn.background = Holo.frame(a, if (a.prefs.fullHud) 0x44 else 0x14)
         shieldBtn.text = "TARCZA\n" + if (a.prefs.scamShield) "AKTYWNA" else "WYŁ."
         shieldBtn.background = Holo.frame(a, if (a.prefs.scamShield) 0x44 else 0x14)
-        brightness.progress = ((a.hudBrightness() * 100f).toInt() - 1).coerceIn(0, 99)
+        brightness.progress = ((currentBrightness() * 100f).toInt() - 1).coerceIn(0, 99)
+        val audio = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        volume.max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        volume.progress = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        tylkoBtn.text = "TYLKO STARK\n" + if (a.prefs.tylkoStark) "AKTYWNY" else "USTAW"
+        tylkoBtn.background = Holo.frame(a, if (a.prefs.tylkoStark) 0x44 else 0x14)
+        dndBtn.text = "NIE PRZESZKADZAĆ\n" + dndLabel()
+        dndBtn.background = Holo.frame(a, if (isDndOn()) 0x44 else 0x14)
         renderNotifs()
     }
 

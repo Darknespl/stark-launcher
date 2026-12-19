@@ -15,14 +15,14 @@ import android.view.View
 import android.view.WindowManager
 
 /**
- * Optional inward edge swipes over other apps, owned by AgentService.
- * Left edge opens the app drawer; right edge opens the Stark control panel.
- * The strips are narrow and opt-in because they necessarily receive touches
- * that would otherwise reach the foreground app at the screen edge.
+ * Optional inward edge/bottom swipes over other apps, owned by AgentService.
+ * Each zone has a user-selected action. The strips are narrow, opt-in and
+ * disappear entirely in apps on the user's exception list.
  */
 class EdgeGestures(
     private val svc: AccessibilityService,
-    private val overlayVisible: () -> Boolean
+    private val overlayVisible: () -> Boolean,
+    private val foregroundPackage: () -> String = { "" }
 ) {
     private val wm = svc.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
@@ -30,6 +30,7 @@ class EdgeGestures(
     private val views = ArrayList<View>()
     private var attached = false
     private var started = false
+    private var attachedSignature = ""
 
     private val tick = object : Runnable {
         override fun run() {
@@ -59,30 +60,60 @@ class EdgeGestures(
     private val evalRunnable = Runnable { evaluate() }
 
     fun evaluate() {
-        val want = started && prefs.fullHud && prefs.edgeGestures && overlayVisible()
-        if (want) attach() else detach()
+        val mode = prefs.tylkoStark || prefs.fullHud
+        val allowed = TylkoStarkLogic.gesturesAllowed(
+            modeEnabled = mode,
+            gesturesEnabled = prefs.edgeGestures,
+            foregroundPackage = foregroundPackage(),
+            ownPackage = svc.packageName,
+            exceptions = prefs.gestureExceptions
+        )
+        val want = started && allowed && overlayVisible()
+        val signature = TylkoStarkLogic.GestureZone.values()
+            .joinToString("|") { prefs.gestureAction(it).id }
+        if (want && attached && signature != attachedSignature) detach()
+        if (want) attach(signature) else detach()
     }
 
-    private fun attach() {
+    private fun attach(signature: String) {
         if (attached) return
         val density = svc.resources.displayMetrics.density
-        val width = (14 * density).toInt().coerceAtLeast(1)
-        val height = (svc.resources.displayMetrics.heightPixels * 0.55f).toInt().coerceAtLeast(width)
-        for (side in listOf("left", "right")) {
-            val view = EdgeView(svc, side)
-            val params = WindowManager.LayoutParams(
-                width,
-                height,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = (if (side == "left") Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
-                if (Build.VERSION.SDK_INT >= 28) {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        val strip = (14 * density).toInt().coerceAtLeast(1)
+        val sideHeight = (svc.resources.displayMetrics.heightPixels * 0.55f).toInt().coerceAtLeast(strip)
+        val bottomWidth = (svc.resources.displayMetrics.widthPixels * 0.46f).toInt().coerceAtLeast(strip)
+
+        for (zone in TylkoStarkLogic.GestureZone.values()) {
+            if (prefs.gestureAction(zone) == TylkoStarkLogic.GestureAction.NONE) continue
+            val view = EdgeView(svc, zone)
+            val params = when (zone) {
+                TylkoStarkLogic.GestureZone.LEFT,
+                TylkoStarkLogic.GestureZone.RIGHT -> WindowManager.LayoutParams(
+                    strip,
+                    sideHeight,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = (if (zone == TylkoStarkLogic.GestureZone.LEFT) Gravity.START else Gravity.END) or
+                        Gravity.CENTER_VERTICAL
                 }
+                TylkoStarkLogic.GestureZone.BOTTOM -> WindowManager.LayoutParams(
+                    bottomWidth,
+                    strip,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 28) {
+                params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
             try {
                 wm.addView(view, params)
@@ -91,6 +122,7 @@ class EdgeGestures(
             }
         }
         attached = views.isNotEmpty()
+        attachedSignature = if (attached) signature else ""
         if (!attached) views.clear()
     }
 
@@ -103,6 +135,7 @@ class EdgeGestures(
         }
         views.clear()
         attached = false
+        attachedSignature = ""
     }
 
     private fun openPanel(panel: String) {
@@ -119,7 +152,40 @@ class EdgeGestures(
         }
     }
 
-    private inner class EdgeView(ctx: Context, private val side: String) : View(ctx) {
+    private fun perform(action: TylkoStarkLogic.GestureAction) {
+        when (action) {
+            TylkoStarkLogic.GestureAction.DRAWER -> openPanel("drawer")
+            TylkoStarkLogic.GestureAction.SHADE -> openPanel("shade")
+            TylkoStarkLogic.GestureAction.HOME ->
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            TylkoStarkLogic.GestureAction.BACK ->
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            TylkoStarkLogic.GestureAction.RECENTS ->
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
+            TylkoStarkLogic.GestureAction.NOTIFICATIONS ->
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            TylkoStarkLogic.GestureAction.QUICK_SETTINGS ->
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+            TylkoStarkLogic.GestureAction.LOCK -> {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                }
+            }
+            TylkoStarkLogic.GestureAction.SCREENSHOT -> {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+                }
+            }
+            TylkoStarkLogic.GestureAction.POWER ->
+                svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
+            TylkoStarkLogic.GestureAction.NONE -> Unit
+        }
+    }
+
+    private inner class EdgeView(
+        ctx: Context,
+        private val zone: TylkoStarkLogic.GestureZone
+    ) : View(ctx) {
         private val density = resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private var downX = 0f
@@ -128,11 +194,8 @@ class EdgeGestures(
 
         init {
             Holo.apply(prefs.theme)
-            contentDescription = if (side == "left") {
-                "Gest krawędziowy Stark HUD: przesuń w prawo, aby otworzyć aplikacje"
-            } else {
-                "Gest krawędziowy Stark HUD: przesuń w lewo, aby otworzyć panel kontrolny"
-            }
+            val action = prefs.gestureAction(zone)
+            contentDescription = "Gest Starka: ${zone.label.lowercase()}, akcja ${action.label}"
             isClickable = true
         }
 
@@ -149,18 +212,16 @@ class EdgeGestures(
                     fired = false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!fired) {
-                        val panel = PackageLogic.edgeGesture(
-                            side,
+                    if (!fired && TylkoStarkLogic.gestureFires(
+                            zone,
                             event.rawX - downX,
                             event.rawY - downY,
                             48f * density
                         )
-                        if (panel != null) {
-                            fired = true
-                            performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                            openPanel(panel)
-                        }
+                    ) {
+                        fired = true
+                        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        perform(prefs.gestureAction(zone))
                     }
                 }
                 MotionEvent.ACTION_UP -> if (!fired) performClick()
@@ -172,11 +233,21 @@ class EdgeGestures(
             super.onDraw(canvas)
             Holo.apply(prefs.theme)
             paint.color = Holo.withAlpha(Holo.CYAN, 0x38)
-            val lineWidth = 2f * density
-            val x = if (side == "left") 0f else width - lineWidth
-            val top = height * 0.42f
-            val bottom = height * 0.58f
-            canvas.drawRect(x, top, x + lineWidth, bottom, paint)
+            val line = 2f * density
+            when (zone) {
+                TylkoStarkLogic.GestureZone.LEFT -> {
+                    val top = height * 0.42f
+                    canvas.drawRect(0f, top, line, height * 0.58f, paint)
+                }
+                TylkoStarkLogic.GestureZone.RIGHT -> {
+                    val top = height * 0.42f
+                    canvas.drawRect(width - line, top, width.toFloat(), height * 0.58f, paint)
+                }
+                TylkoStarkLogic.GestureZone.BOTTOM -> {
+                    val left = width * 0.42f
+                    canvas.drawRect(left, height - line, width * 0.58f, height.toFloat(), paint)
+                }
+            }
         }
     }
 }

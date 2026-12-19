@@ -22,6 +22,22 @@ blokady, ustawienia systemowe, połączenia, ostatnie aplikacje i okna
 uprawnień — Stark HUD ich nie zastępuje, tylko otwiera je z własnego HUD-a,
 gdy system na to pozwala.
 
+**Tryb TYLKO STARK** (panel kontrolny → „TYLKO STARK”, Ustawienia → Wygląd
+albo komenda „tylko stark”) jest domyślnie wyłączony. Łączy pełny HUD,
+immersive na wszystkich ekranach Stark HUD, pasek Starka nad aplikacjami,
+konfigurowalne gesty lewej/prawej/dolnej krawędzi z wyjątkami aplikacji,
+panel szybkich ustawień (latarka, DND, głośność, jasność, Wi-Fi/Bluetooth/
+tryb samolotowy przez oficjalne panele), grupowane powiadomienia z akcjami
+i wyciszaniem na godzinę, kafelek szybkich ustawień Androida, opcjonalny
+ekran Starka po systemowym odblokowaniu oraz prawdziwą, minimalną
+przeglądarkę Starka mogącą trzymać rolę domyślnej przeglądarki. Panel trybu
+pokazuje checklistę launchera, powiadomień, agenta, administratora blokady,
+przeglądarki, nakładki, kafelka, DND i jasności systemowej z przejściami do
+oficjalnych ustawień. Stark HUD nie deklaruje roli telefonu, SMS ani
+asystenta głosowego bez pełnych modułów dialera/SMS/VoiceInteraction.
+Bez roota Android nadal kontroluje PIN/odcisk, ustawienia, instalator,
+uprawnienia, połączenia i ostatnie aplikacje.
+
 Klucz Gemini API jest przechowywany w postaci zaszyfrowanej kluczem z Android
 Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
 

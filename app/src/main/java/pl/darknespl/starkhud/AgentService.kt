@@ -82,7 +82,7 @@ class AgentService : AccessibilityService() {
         try {
             val bar = StarkBar(this).also { it.start() }
             starkBar = bar
-            edgeGestures = EdgeGestures(this) { bar.overlayVisible() }.also { it.start() }
+            edgeGestures = EdgeGestures(this, { bar.overlayVisible() }, { bar.activePackage().ifBlank { rootInActiveWindow?.packageName?.toString().orEmpty() } }).also { it.start() }
         } catch (_: Exception) {
         }
     }

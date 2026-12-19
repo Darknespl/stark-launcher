@@ -107,6 +107,8 @@ class StarkBar(private val svc: AccessibilityService) {
 
     private val evalRunnable = Runnable { evaluate() }
 
+    fun activePackage(): String = activePkg
+
     /** Shared visibility decision for StarkBar and edge-gesture overlays. */
     fun overlayVisible(): Boolean =
         android.os.SystemClock.uptimeMillis() > shadeUntil &&
@@ -115,7 +117,7 @@ class StarkBar(private val svc: AccessibilityService) {
             systemBarVisible()
 
     fun evaluate() {
-        val want = (prefs.fullHud || prefs.globalBar) && overlayVisible()
+        val want = (prefs.tylkoStark || prefs.fullHud || prefs.globalBar) && overlayVisible()
         if (want) attach() else detach()
     }
 
@@ -179,7 +181,7 @@ class StarkBar(private val svc: AccessibilityService) {
     }
 
     private fun openShade() {
-        if (prefs.fullHud) {
+        if (prefs.tylkoStark || prefs.fullHud) {
             shadeUntil = android.os.SystemClock.uptimeMillis() + 1200
             detach()
             val intent = Intent(svc, MainActivity::class.java)

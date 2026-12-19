@@ -17,10 +17,11 @@ object Workshop {
 
     /** What changed in this release (shown once after updating). */
     val CHANGES = listOf(
-        "Stabilność: terminal łączności, warsztat i hełm nie wysypują się przy szybkim wyjściu",
-        "Naprawiony wyciek pamięci panelu powiadomień po zmianie motywu",
-        "Pamięć długoterminowa szybsza – dziennik trzymany w pamięci zamiast czytania pliku przy każdym pytaniu",
-        "Pasek Starka w całym telefonie zużywa mniej baterii (rzadsze sprawdzanie, uśpiony przy wygaszonym ekranie)"
+        "TYLKO STARK: nowy panel checklisty w panelu kontrolnym, Ustawieniach i komendzie „tylko stark” (domyślnie wyłączony)",
+        "Gesty lewej, prawej i dolnej krawędzi z wyborem akcji oraz wyjątkami aplikacji",
+        "Panel Starka: DND, tryb samolotowy, głośność, jasność systemowa oraz grupowane powiadomienia z akcjami i wyciszaniem na godzinę",
+        "Opcjonalny ekran Starka po odblokowaniu Androida, kafelek szybkich ustawień i przeglądarka Starka z rolą domyślnej przeglądarki",
+        "Immersive na wszystkich ekranach Stark HUD; Android bez roota nadal kontroluje PIN, ustawienia, instalator, uprawnienia, połączenia i ostatnie aplikacje"
     )
 
     fun mark(ctx: Context): String = "MARK " + Updater.currentBuild(ctx)

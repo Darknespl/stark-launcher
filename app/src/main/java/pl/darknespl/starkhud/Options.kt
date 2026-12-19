@@ -87,6 +87,10 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         val p = a.prefs
 
         section("WYGLĄD")
+        row("TYLKO STARK", if (p.tylkoStark) "AKTYWNY ›" else "USTAW ›") {
+            hide()
+            a.openTylkoStarkPanel()
+        }
         row("Tryb pełnego HUD-a", onOff(p.fullHud)) { a.setFullHud(!p.fullHud, true) }
         row("Gesty krawędziowe w aplikacjach", if (AgentService.instance == null) "WYMAGA AGENTA ›" else onOff(p.edgeGestures)) {
             if (AgentService.instance == null) a.agentSetup() else a.setEdgeGestures(!p.edgeGestures)
@@ -94,7 +98,7 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         row("Motyw zbroi", Holo.theme.name) { a.nextTheme() }
         row("Ukryj pasek stanu", onOff(p.hideStatusBar)) {
             p.hideStatusBar = !p.hideStatusBar
-            a.applySystemBars(p.fullHud, p.hideStatusBar)
+            a.applySystemBars(p.fullHud || p.tylkoStark, p.hideStatusBar)
         }
         row("Tryb nocny", when (p.nightMode) { "on" -> "WŁ."; "off" -> "WYŁ."; else -> "AUTO" }) { a.cycleNight() }
         row("Edytuj orbitę", "›") {

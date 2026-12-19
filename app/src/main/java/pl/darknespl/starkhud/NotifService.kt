@@ -17,6 +17,12 @@ import android.service.notification.StatusBarNotification
 /** Feeds the Stark status bar and notification center with the phone's notifications. */
 class NotifService : NotificationListenerService() {
 
+    class ActionItem(
+        val title: String,
+        val intent: PendingIntent?,
+        val needsReply: Boolean
+    )
+
     class Item(
         val key: String,
         val pkg: String,
@@ -26,7 +32,9 @@ class NotifService : NotificationListenerService() {
         val time: Long,
         val icon: Bitmap?,
         val clearable: Boolean,
-        val intent: PendingIntent?
+        val intent: PendingIntent?,
+        val groupKey: String? = null,
+        val actions: List<ActionItem> = emptyList()
     )
 
     companion object {
@@ -79,6 +87,34 @@ class NotifService : NotificationListenerService() {
         fun dismissAll() {
             try {
                 instance?.cancelAllNotifications()
+            } catch (_: Exception) {
+            }
+        }
+
+        /** Snoozing is Android's public-API way to mute one notification. */
+        fun snooze(it: Item, hours: Int = 1) {
+            try {
+                instance?.snoozeNotification(it.key, TylkoStarkLogic.snoozeDurationMs(hours))
+            } catch (_: Exception) {
+            }
+        }
+
+        fun runAction(ctx: Context, item: Item, action: ActionItem) {
+            if (action.needsReply) {
+                // RemoteInput replies need the originating app's UI; opening
+                // the notification is safer than sending an empty reply.
+                open(ctx, item)
+                return
+            }
+            val pi = action.intent ?: return
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    val o = ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    pi.send(ctx, 0, null, null, null, null, o.toBundle())
+                } else {
+                    pi.send()
+                }
             } catch (_: Exception) {
             }
         }
@@ -161,7 +197,29 @@ class NotifService : NotificationListenerService() {
             } catch (_: Exception) {
                 sbn.packageName
             }
-            out.add(Item(sbn.key, sbn.packageName, app, title, text, sbn.postTime, iconFor(sbn), sbn.isClearable, n.contentIntent))
+            val actions = n.actions?.mapNotNull { action ->
+                val label = action.title?.toString()?.trim().orEmpty()
+                if (label.isEmpty()) null else ActionItem(
+                    label,
+                    action.actionIntent,
+                    !action.remoteInputs.isNullOrEmpty()
+                )
+            } ?: emptyList()
+            out.add(
+                Item(
+                    sbn.key,
+                    sbn.packageName,
+                    app,
+                    title,
+                    text,
+                    sbn.postTime,
+                    iconFor(sbn),
+                    sbn.isClearable,
+                    n.contentIntent,
+                    sbn.groupKey,
+                    actions
+                )
+            )
         }
         items = out.sortedByDescending { it.time }
         fire()
