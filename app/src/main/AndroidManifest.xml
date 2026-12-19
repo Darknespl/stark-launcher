@@ -30,6 +30,9 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <queries>
         <intent>
@@ -45,6 +48,7 @@
     </queries>
 
     <application
+        android:name=".StarkApplication"
         android:label="Stark HUD"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
@@ -164,5 +168,46 @@
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
+        <activity
+            android:name=".StarkBrowserActivity"
+            android:exported="true"
+            android:label="Przeglądarka Starka"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:theme="@style/Hud"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.WEB_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".StarkLockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="Ekran Starka"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:theme="@style/Hud" />
+        <service
+            android:name=".StarkTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="Stark HUD"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
     </application>
 </manifest>

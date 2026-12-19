@@ -117,6 +117,7 @@ class MainActivity : Activity(), HudView.Listener {
     private lateinit var effectsPanel: EffectsPanel
     private lateinit var tvPanel: TvPanel
     private lateinit var findPhonePanel: FindPhonePanel
+    private lateinit var tylkoStarkPanel: TylkoStarkPanel
     lateinit var widgetHost: AppWidgetHost
     var pendingWidgetId: Int = -1
     private lateinit var suggestScroll: HorizontalScrollView
@@ -332,6 +333,7 @@ class MainActivity : Activity(), HudView.Listener {
         effectsPanel = EffectsPanel(this, findViewById(R.id.effectsHost))
         tvPanel = TvPanel(this, findViewById(R.id.tvHost))
         findPhonePanel = FindPhonePanel(this, findViewById(R.id.findPhoneHost))
+        tylkoStarkPanel = TylkoStarkPanel(this, findViewById(R.id.tylkoStarkHost))
         widgetHost = AppWidgetHost(this, 7319)
         options = Options(this, findViewById(R.id.optionsHost))
         voice = Voice(this, prefs)
@@ -447,9 +449,10 @@ class MainActivity : Activity(), HudView.Listener {
         super.onResume()
         updateNotifBar()
         resumed = true
-        hud.fullHud = prefs.fullHud
-        applySystemBars(prefs.fullHud, prefs.hideStatusBar)
+        hud.fullHud = prefs.fullHud || prefs.tylkoStark
+        applySystemBars(prefs.fullHud || prefs.tylkoStark, prefs.hideStatusBar)
         onPanelVisibilityChanged()
+        if (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown) tylkoStarkPanel.refresh()
         if (::permissionsPanel.isInitialized && permissionsPanel.isShown) permissionsPanel.refresh()
         if (::shieldPanel.isInitialized && shieldPanel.isShown) shieldPanel.refresh()
         if (::dayPanel.isInitialized && dayPanel.isShown) dayPanel.refresh()
@@ -458,6 +461,7 @@ class MainActivity : Activity(), HudView.Listener {
         showPendingScreenPreviewIfAny()
         handler.post(statsTick)
         if (screenWasOff) {
+            maybeShowStarkLockScreen()
             hud.boot()
             voice.bootSound()
             screenWasOff = false
@@ -476,7 +480,7 @@ class MainActivity : Activity(), HudView.Listener {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && ::prefs.isInitialized) applySystemBars(prefs.fullHud, prefs.hideStatusBar)
+        if (hasFocus && ::prefs.isInitialized) applySystemBars(prefs.fullHud || prefs.tylkoStark, prefs.hideStatusBar)
     }
 
     override fun onPause() {
@@ -532,6 +536,7 @@ class MainActivity : Activity(), HudView.Listener {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            tylkoStarkPanel.isShown -> tylkoStarkPanel.hide()
             findPhonePanel.isShown -> findPhonePanel.hide()
             tvPanel.isShown -> tvPanel.hide()
             effectsPanel.isShown -> effectsPanel.hide()
@@ -668,7 +673,8 @@ class MainActivity : Activity(), HudView.Listener {
             (::screenPanel.isInitialized && screenPanel.isShown) ||
             (::effectsPanel.isInitialized && effectsPanel.isShown) ||
             (::tvPanel.isInitialized && tvPanel.isShown) ||
-            (::findPhonePanel.isInitialized && findPhonePanel.isShown)
+            (::findPhonePanel.isInitialized && findPhonePanel.isShown) ||
+            (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown)
         hud.animationPaused = panelOpen || !resumed
     }
 
@@ -687,6 +693,7 @@ class MainActivity : Activity(), HudView.Listener {
         if (::effectsPanel.isInitialized && effectsPanel.isShown) effectsPanel.hide()
         if (::tvPanel.isInitialized && tvPanel.isShown) tvPanel.hide()
         if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.hide()
+        if (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown) tylkoStarkPanel.hide()
         onPanelVisibilityChanged()
     }
 
@@ -710,6 +717,7 @@ class MainActivity : Activity(), HudView.Listener {
                 "effects" -> effectsPanel.show()
                 "tv" -> tvPanel.show()
                 "findphone" -> findPhonePanel.show()
+                "tylkostark" -> tylkoStarkPanel.show()
             }
         }, 120L)
     }
@@ -735,6 +743,7 @@ class MainActivity : Activity(), HudView.Listener {
     fun openTvPanel() = tvPanel.show()
     fun openFindPhonePanel() = findPhonePanel.show()
     fun openShadePanel() = shade.show()
+    fun openTylkoStarkPanel() = tylkoStarkPanel.show()
     fun openDrawerPanel() = drawer.show()
     fun refreshLauncherPanel() { if (::launcherPanel.isInitialized && launcherPanel.isShown) launcherPanel.refresh() }
     fun refreshFindPhonePanel() { if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.refresh() }
@@ -827,17 +836,93 @@ class MainActivity : Activity(), HudView.Listener {
 
     fun setEdgeGestures(enabled: Boolean) {
         prefs.edgeGestures = enabled
-        if (enabled && !prefs.fullHud) setFullHud(true, false)
+        if (enabled && !prefs.fullHud && !prefs.tylkoStark) setFullHud(true, false)
         if (enabled && AgentService.instance == null) {
             agentSetup()
         } else {
             AgentService.instance?.refreshOverlays()
             say(
-                if (enabled) "Gesty krawędziowe aktywne: lewa krawędź otwiera aplikacje, prawa panel kontrolny."
-                else "Gesty krawędziowe wyłączone, sir.",
+                if (enabled) "Gesty Starka aktywne. Akcje stref i wyjątki zmienisz w panelu TYLKO STARK."
+                else "Gesty Starka wyłączone, sir.",
                 true
             )
         }
+    }
+
+    /**
+     * Opt-in shell mode. Enabling it composes the already-tested full HUD,
+     * Stark bar and gestures; disabling it only leaves the mode and does not
+     * silently undo unrelated user choices such as icon style or theme.
+     */
+    fun setTylkoStark(enabled: Boolean) {
+        prefs.tylkoStark = enabled
+        if (enabled) {
+            prefs.globalBar = true
+            prefs.edgeGestures = true
+            if (!prefs.fullHud) setFullHud(true, false)
+            hud.fullHud = true
+            applySystemBars(true, prefs.hideStatusBar)
+            AgentService.instance?.refreshOverlays()
+            say(
+                if (AgentService.instance == null) {
+                    "Tryb TYLKO STARK włączony. Do paska i gestów włącz jeszcze agenta ułatwień dostępu z checklisty, sir."
+                } else {
+                    "Tryb TYLKO STARK aktywny, sir. Android zostaje tylko tam, gdzie system wymusza własne ekrany."
+                },
+                true
+            )
+        } else {
+            applySystemBars(prefs.fullHud, prefs.hideStatusBar)
+            hud.fullHud = prefs.fullHud
+            AgentService.instance?.refreshOverlays()
+            say("Tryb TYLKO STARK wyłączony. Pełny HUD możesz wyłączyć osobno w ustawieniach, sir.", true)
+        }
+        if (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown) tylkoStarkPanel.refresh()
+    }
+
+    /** Official RoleManager request; only roles with real support are offered. */
+    fun requestStarkRole(role: String) {
+        if (Build.VERSION.SDK_INT < 29) {
+            when (role) {
+                "home" -> safeStart(Intent(Settings.ACTION_HOME_SETTINGS))
+                "browser" -> safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            }
+            return
+        }
+        val roleName = when (role) {
+            "home" -> RoleManager.ROLE_HOME
+            "browser" -> RoleManager.ROLE_BROWSER
+            else -> return
+        }
+        val rm = getSystemService(RoleManager::class.java)
+        if (rm == null || !rm.isRoleAvailable(roleName)) {
+            safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            return
+        }
+        if (rm.isRoleHeld(roleName)) {
+            say("Stark HUD ma już tę rolę, sir.", true)
+            return
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(rm.createRequestRoleIntent(roleName), REQ_HOME)
+        } catch (_: Exception) {
+            safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        }
+    }
+
+    private fun maybeShowStarkLockScreen() {
+        if (!prefs.starkLockScreen) return
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (keyguard.isKeyguardLocked) return
+        handler.postDelayed({
+            if (resumed && prefs.starkLockScreen && !keyguard.isKeyguardLocked) {
+                try {
+                    startActivity(Intent(this, StarkLockActivity::class.java))
+                } catch (_: Exception) {
+                }
+            }
+        }, 350L)
     }
 
     fun batteryLabel(): String = "${hud.battery}%" + if (hud.charging) " ⚡" else ""
@@ -1246,6 +1331,14 @@ class MainActivity : Activity(), HudView.Listener {
     private fun handlePackageCommand(cmd: String, low: String, rest: String, voice: Boolean): Boolean {
         val first = low.substringBefore(' ')
         when {
+            low.contains("tylko stark") -> {
+                when {
+                    low.contains("wyłącz") || low.contains("wylacz") || low.endsWith(" off") -> setTylkoStark(false)
+                    low.contains("włącz") || low.contains("wlacz") || low.endsWith(" on") -> setTylkoStark(true)
+                    else -> openTylkoStarkPanel()
+                }
+                return true
+            }
             low.contains("pełny hud") || low.contains("pelny hud") -> {
                 val enabled = when {
                     low.contains("wyłącz") || low.contains("wylacz") || low.endsWith(" off") -> false
@@ -1491,7 +1584,7 @@ class MainActivity : Activity(), HudView.Listener {
                     "automatyzacje, codziennie o 23:00 <komenda>, kiedy podłączę słuchawki <komenda>, nasłuch, raport, " +
                     "diagnostyka (stan zbroi), tłumacz (tryb dyplomaty), hełm (widok AR z kamery i „co to?”), warsztat (hologramy 3D sterowane dłonią), wiadomości (terminal łączności SMS), powiadomienia, przeczytaj powiadomienia, pasek starka włącz/wyłącz, agent <zadanie w innej aplikacji>, co mówiłem o <temat>, dziennik, co nowego, " +
                     "zadzwoń do <imię>, napisz do <imię>, kalendarz, pogoda jutro, opcje, motyw, zmień głos, tapeta, " +
-                    "pełny hud włącz/wyłącz, gesty krawędziowe, tarcza, test tarczy, uprawnienia, protokoły, nowy protokół, " +
+                    "tylko stark, tylko stark włącz/wyłącz, pełny hud włącz/wyłącz, gesty krawędziowe, tarcza, test tarczy, uprawnienia, protokoły, nowy protokół, " +
                     "jarvis live, streść to / przetłumacz to / odpowiedz mu, centrum dnia, dodaj zadanie <treść>, zadania, pamięć jarvisa, nawyki, studio launchera, widżety, foldery, bezpieczeństwo, radar, napisy w hełmie, hologram peppers ghost, telewizor, gdzie jest telefon, " +
                     "latarka, pogoda, miasto <nazwa>, bateria, czas, kroki, tryb nocny on/off/auto, aktualizuj, " +
                     "wifi, bluetooth, ustawienia, zablokuj, blokada, powiadomienia, ukryte, głos, home, clear. " +

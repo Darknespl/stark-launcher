@@ -90,6 +90,15 @@ fun android.app.Activity.applyStatusBar(hide: Boolean) {
  * Android. Outside full-HUD mode only the previous status-bar preference applies.
  */
 fun android.app.Activity.applySystemBars(fullHud: Boolean, hideStatusBar: Boolean) {
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+        val attrs = window.attributes
+        attrs.layoutInDisplayCutoutMode = if (fullHud) {
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        } else {
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        window.attributes = attrs
+    }
     if (android.os.Build.VERSION.SDK_INT >= 30) {
         val c = window.insetsController ?: return
         c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

@@ -267,6 +267,38 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("edgeGestures", false)
         set(v) = p.edit().putBoolean("edgeGestures", v).apply()
 
+    /**
+     * Opt-in "TYLKO STARK" shell mode. Missing values from older versions
+     * resolve to false, so an update never changes the current interface.
+     */
+    var tylkoStark: Boolean
+        get() = TylkoStarkLogic.resolveModeEnabled(
+            if (p.contains("tylkoStark")) p.getBoolean("tylkoStark", false) else null
+        )
+        set(v) = p.edit().putBoolean("tylkoStark", v).apply()
+
+    /** Optional Stark screen shown after Android's own unlock. Default off. */
+    var starkLockScreen: Boolean
+        get() = p.getBoolean("starkLockScreen", false)
+        set(v) = p.edit().putBoolean("starkLockScreen", v).apply()
+
+    /** Packages where Stark gesture strips must never appear. */
+    var gestureExceptions: Set<String>
+        get() = TylkoStarkLogic.normalizeExceptions(p.getStringSet("gestureExceptions", null) ?: emptySet())
+        set(v) = p.edit()
+            .putStringSet("gestureExceptions", HashSet(TylkoStarkLogic.normalizeExceptions(v)))
+            .apply()
+
+    fun gestureAction(zone: TylkoStarkLogic.GestureZone): TylkoStarkLogic.GestureAction =
+        TylkoStarkLogic.GestureAction.fromId(
+            p.getString("gesture_${zone.id}", null),
+            zone.defaultAction
+        )
+
+    fun setGestureAction(zone: TylkoStarkLogic.GestureZone, action: TylkoStarkLogic.GestureAction) {
+        p.edit().putString("gesture_${zone.id}", action.id).apply()
+    }
+
     /** Privacy-limited, redacted anti-scam history; excluded from backups. */
     var scamHistory: String
         get() = p.getString("scamHistory", "") ?: ""
