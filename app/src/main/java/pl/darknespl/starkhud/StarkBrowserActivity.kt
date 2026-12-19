@@ -30,7 +30,7 @@ class StarkBrowserActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var address: EditText
-    private lateinit var progress: ProgressBar
+    private lateinit var progressBar: ProgressBar
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,11 +77,11 @@ class StarkBrowserActivity : Activity() {
         })
         root.addView(head)
 
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = android.view.View.GONE
         }
-        root.addView(progress, LinearLayout.LayoutParams(Holo.MATCH, dp(3)).apply { topMargin = dp(6) })
+        root.addView(progressBar, LinearLayout.LayoutParams(Holo.MATCH, dp(3)).apply { topMargin = dp(6) })
 
         web = WebView(this).apply {
             layoutParams = LinearLayout.LayoutParams(Holo.MATCH, 0, 1f).apply { topMargin = dp(8) }
@@ -114,8 +114,8 @@ class StarkBrowserActivity : Activity() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
+                    this@StarkBrowserActivity.progressBar.progress = newProgress
+                    this@StarkBrowserActivity.progressBar.visibility = if (newProgress in 1..99) android.view.View.VISIBLE else android.view.View.GONE
                 }
             }
         }
