@@ -1,0 +1,92 @@
+package pl.darknespl.starkhud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdateLogicTest {
+
+    private val sha = "56dc48f0c54a6f20a4a558678eaae86787a31b2bbfdda433f731a21709bafcf6"
+
+    private fun manifestJson(
+        version: String = "build-75",
+        url: String = "https://54-37-223-37.sslip.io/updates/stark-hud/stable/package",
+        sha256: String = sha,
+        size: Long = 38662999,
+        project: String = "stark-hud",
+        channel: String = "stable"
+    ) = """{"project": "$project", "channel": "$channel", "version": "$version", """ +
+        """"package_url": "$url", "sha256": "$sha256", "size": $size, """ +
+        """"file_name": "StarkHUD-build-75.apk", "notes": "Poprawka echa Jarvis Live.", """ +
+        """"published_at": "2026-12-19T12:34:31+0100"}"""
+
+    @Test
+    fun parseVersionBuildVariants() {
+        assertEquals(75, UpdateLogic.parseVersionBuild("build-75"))
+        assertEquals(75, UpdateLogic.parseVersionBuild("build_75"))
+        assertEquals(75, UpdateLogic.parseVersionBuild("75"))
+        assertEquals(75, UpdateLogic.parseVersionBuild("v75"))
+        assertEquals(75, UpdateLogic.parseVersionBuild("Stark HUD #75"))
+        assertNull(UpdateLogic.parseVersionBuild(""))
+        assertNull(UpdateLogic.parseVersionBuild("najnowsza"))
+    }
+
+    @Test
+    fun parseValidManifest() {
+        val m = UpdateLogic.parseManifest(manifestJson())
+        assertNotNull(m)
+        assertEquals(75, m!!.build)
+        assertEquals(38662999L, m.size)
+        assertEquals(sha, m.sha256)
+        assertTrue(m.packageUrl.startsWith("https://"))
+        assertEquals("Poprawka echa Jarvis Live.", m.notes)
+    }
+
+    @Test
+    fun parseManifestRejectsBadData() {
+        assertNull(UpdateLogic.parseManifest(""))
+        assertNull(UpdateLogic.parseManifest("nie json"))
+        assertNull(UpdateLogic.parseManifest(manifestJson(project = "stark-os")))
+        assertNull(UpdateLogic.parseManifest(manifestJson(channel = "beta")))
+        assertNull(UpdateLogic.parseManifest(manifestJson(version = "najnowsza")))
+        assertNull(UpdateLogic.parseManifest(manifestJson(url = "http://54-37-223-37.sslip.io/package")))
+        assertNull(UpdateLogic.parseManifest(manifestJson(sha256 = "abc")))
+        assertNull(UpdateLogic.parseManifest(manifestJson(size = 0)))
+        assertNull(UpdateLogic.parseManifest(manifestJson(size = -5)))
+    }
+
+    @Test
+    fun decideNewerEqualOlderUnknown() {
+        assertEquals(UpdateLogic.Decision.NEWER, UpdateLogic.decide(75, 76))
+        assertEquals(UpdateLogic.Decision.EQUAL, UpdateLogic.decide(75, 75))
+        assertEquals(UpdateLogic.Decision.OLDER, UpdateLogic.decide(76, 75))
+        assertEquals(UpdateLogic.Decision.UNKNOWN, UpdateLogic.decide(75, null))
+    }
+
+    @Test
+    fun verifyDownloadChecksSizeAndSha() {
+        val m = UpdateLogic.parseManifest(manifestJson())!!
+        assertTrue(UpdateLogic.verifyDownload(m.size, sha, m))
+        assertTrue(UpdateLogic.verifyDownload(m.size, sha.uppercase(), m))
+        assertFalse(UpdateLogic.verifyDownload(m.size - 1, sha, m))
+        assertFalse(UpdateLogic.verifyDownload(m.size, "0".repeat(64), m))
+        assertFalse(UpdateLogic.verifyDownload(m.size, "nie-sha", m))
+    }
+
+    @Test
+    fun fallbackSourceLabelsAreExplicit() {
+        assertEquals("Stark Control", UpdateLogic.Source.STARK_CONTROL.label)
+        assertEquals("GitHub (zapasowo)", UpdateLogic.Source.GITHUB.label)
+    }
+
+    @Test
+    fun httpsUrlValidation() {
+        assertTrue(UpdateLogic.isHttpsUrl("https://54-37-223-37.sslip.io/updates/stark-hud/stable/package"))
+        assertFalse(UpdateLogic.isHttpsUrl("http://54-37-223-37.sslip.io/package"))
+        assertFalse(UpdateLogic.isHttpsUrl("https://"))
+        assertFalse(UpdateLogic.isHttpsUrl(""))
+    }
+}

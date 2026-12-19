@@ -123,6 +123,7 @@ class MainActivity : Activity(), HudView.Listener {
     private lateinit var suggestRow: LinearLayout
     private lateinit var musicState: TextView
     private var updateDialogShown = false
+    private var pendingRelease: Updater.Release? = null
     private val handler = Handler(Looper.getMainLooper())
     lateinit var voice: Voice
     private lateinit var conversation: Conversation
@@ -1797,30 +1798,63 @@ class MainActivity : Activity(), HudView.Listener {
         val now = System.currentTimeMillis()
         if (!manual && now - prefs.lastUpdateCheck < 6 * 3600_000L) return
         prefs.lastUpdateCheck = now
-        if (manual) say("Sprawdzam aktualizacje, sir...")
+        if (manual) say("Sprawdzam aktualizacje na serwerze Stark Control, sir...")
         Thread {
-            val latest = try {
-                Updater.latestBuild()
+            val release = try {
+                Updater.check()
             } catch (_: Exception) {
                 null
             }
             val current = Updater.currentBuild(this)
             runOnUiThread {
-                if (latest != null && latest > current) {
-                    offerUpdate(latest, current)
-                } else if (manual) {
-                    say(if (latest == null) "Nie mogę połączyć się z serwerem aktualizacji." else "Masz najnowszą wersję (#$current), sir.")
+                if (release == null) {
+                    prefs.updateSource = ""
+                    prefs.updateResult = "brak połączenia (Stark Control i GitHub)"
+                    if (manual) say("Nie mogę połączyć się z serwerem aktualizacji ani z GitHubem, sir.")
+                    return@runOnUiThread
+                }
+                prefs.updateSource = release.source.label
+                val latest = release.build
+                when (UpdateLogic.decide(current, latest)) {
+                    UpdateLogic.Decision.NEWER -> {
+                        prefs.updateResult = "dostępna wersja #$latest"
+                        pendingRelease = release
+                        offerUpdate(release, current)
+                    }
+                    UpdateLogic.Decision.EQUAL -> {
+                        prefs.updateResult = "aktualna wersja #$current"
+                        if (manual) say("Masz najnowszą wersję (#$current) ze źródła ${release.source.label}, sir.")
+                    }
+                    UpdateLogic.Decision.OLDER -> {
+                        prefs.updateResult = "serwer ma starszą wersję #$latest, masz #$current"
+                        if (manual) say("Na źródle ${release.source.label} jest wersja #$latest, a Ty masz nowszą #$current, sir.")
+                    }
+                    UpdateLogic.Decision.UNKNOWN -> {
+                        prefs.updateResult = "nie udało się odczytać wersji"
+                        if (manual) say("Nie udało się odczytać wersji aktualizacji ze źródła ${release.source.label}, sir.")
+                    }
                 }
             }
         }.start()
     }
 
-    private fun offerUpdate(latest: Int, current: Int) {
+    private fun offerUpdate(release: Updater.Release, current: Int) {
         if (updateDialogShown || isFinishing) return
         updateDialogShown = true
+        val size = UpdateLogic.sizeLabel(release.size)
+        val message = buildString {
+            append("Dostępna jest nowa wersja #${release.build} (masz #$current).")
+            append("\nŹródło: ${release.source.label}")
+            if (release.source == UpdateLogic.Source.STARK_CONTROL) {
+                append(" · kanał ${Updater.CHANNEL}")
+            }
+            if (size.isNotEmpty()) append("\nRozmiar: $size")
+            if (release.notes.isNotBlank()) append("\n\n${release.notes}")
+            append("\n\nZainstalować, sir?")
+        }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Aktualizacja Stark HUD")
-            .setMessage("Dostępna jest nowa wersja #$latest (masz #$current). Zainstalować, sir?")
+            .setMessage(message)
             .setPositiveButton("Instaluj") { _, _ -> installUpdate() }
             .setNegativeButton("Później", null)
             .setOnDismissListener { updateDialogShown = false }
@@ -1828,15 +1862,21 @@ class MainActivity : Activity(), HudView.Listener {
     }
 
     private fun installUpdate() {
-        say("Pobieram aktualizację, sir...")
+        val release = pendingRelease
+        say("Pobieram aktualizację ze źródła ${release?.source?.label ?: "Stark Control"}, sir...")
         Thread {
             try {
-                Updater.downloadAndInstall(applicationContext)
+                Updater.downloadAndInstall(applicationContext, release)
                 runOnUiThread { say("Zatwierdź instalację. Jeśli telefon zapyta, zezwól Stark HUD na instalowanie aplikacji.") }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 runOnUiThread {
-                    say("Nie udało się automatycznie. Otwieram link do pobrania.")
-                    safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES_PAGE)))
+                    val detail = e.message?.takeIf { it.isNotBlank() }
+                    if (detail != null && detail.contains("SHA256")) {
+                        say(detail)
+                    } else {
+                        say("Nie udało się automatycznie. Otwieram link do pobrania.")
+                        safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES_PAGE)))
+                    }
                 }
             }
         }.start()

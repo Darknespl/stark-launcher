@@ -109,9 +109,25 @@ Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
    komenda „uprawnienia”): każde uprawnienie ma status, wyjaśnienie i osobny
    przycisk przejścia do właściwego ustawienia.
 
-Aktualizacje: aplikacja sprawdza najnowsze wydanie na GitHubie i proponuje
-instalację. Poprzednie wydania zostają w Releases, więc można wrócić do
+Aktualizacje: aplikacja sprawdza najpierw własny serwer **Stark Control**
+(kanał `stable`, manifest
+`https://54-37-223-37.sslip.io/updates/stark-hud/stable/manifest.json`)
+i proponuje instalację nowszego builda. Pobrany APK jest weryfikowany
+rozmiarem i sumą SHA256 z manifestu przed przekazaniem do instalatora.
+Gdy serwer Stark Control jest niedostępny albo manifest jest nieprawidłowy,
+aplikacja przechodzi zapasowo na najnowsze wydanie z GitHuba — źródło
+aktualizacji jest zawsze pokazane w dialogu i w **Ustawienia → System →
+Źródło aktualizacji** (razem z serwerem, kanałem i ostatnim sprawdzeniem).
+Poprzednie wydania zostają w GitHub Releases, więc można wrócić do
 starszej wersji.
+
+Publikowanie nowej wersji na własnym serwerze: po wydaniu builda w GitHub
+Actions wgraj APK w panelu Stark Control jako wydanie projektu `stark-hud`,
+kanał `stable`, wersja `build-N` (np. `build-76`) i opublikuj je. Bez tego
+manifest będzie wskazywał poprzedni build. Uwaga: adres `sslip.io` jest
+tymczasowy, a testowy VPS wygasa 2026-12-26 (odnawianie ręczne) — po
+przepięciu na własną domenę trzeba zaktualizować adres serwera w aplikacji;
+do tego czasu zapasowy GitHub chroni aktualizacje przed awarią serwera.
 
 ## Uprawnienia — po co są
 
@@ -128,7 +144,7 @@ starszej wersji.
 | Biometria | opcjonalna blokada wrażliwych paneli |
 | Wi-Fi multicast | wykrywanie telewizora SSDP/DIAL w sieci lokalnej |
 | Administrator urządzenia | blokada ekranu komendą |
-| Instalowanie aplikacji | aktualizacje z GitHuba |
+| Instalowanie aplikacji | aktualizacje ze Stark Control (zapasowo GitHub) |
 
 Nie wyłączaj skanowania Play Protect ani innych zabezpieczeń tylko po to, żeby
 aplikacja działała — jeśli telefon blokuje instalację lub agenta, najpierw

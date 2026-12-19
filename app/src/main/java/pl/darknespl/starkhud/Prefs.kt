@@ -47,6 +47,16 @@ class Prefs(ctx: Context) {
         get() = p.getLong("upd", 0L)
         set(v) = p.edit().putLong("upd", v).apply()
 
+    /** Źródło ostatniego sprawdzenia aktualizacji (Stark Control / GitHub zapasowo). */
+    var updateSource: String
+        get() = p.getString("updSource", "") ?: ""
+        set(v) = p.edit().putString("updSource", v).apply()
+
+    /** Wynik ostatniego sprawdzenia aktualizacji, pokazywany w ustawieniach. */
+    var updateResult: String
+        get() = p.getString("updResult", "") ?: ""
+        set(v) = p.edit().putString("updResult", v).apply()
+
     var nightMode: String
         get() = p.getString("night", "auto") ?: "auto"
         set(v) = p.edit().putString("night", v).apply()

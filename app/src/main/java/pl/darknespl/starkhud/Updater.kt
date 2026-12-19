@@ -8,21 +8,58 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 object Updater {
-    const val API = "https://api.github.com/repos/Darknespl/stark-launcher/releases/latest"
+    /** Własny serwer aktualizacji Seweryna (Stark Control), kanał stable. */
+    const val SERVER = "https://54-37-223-37.sslip.io"
+    const val MANIFEST_URL = "$SERVER/updates/stark-hud/stable/manifest.json"
+    const val CHANNEL = "stable"
 
-    // Fallback for old releases published under the mutable "latest" tag.
-    // New releases use immutable build-N tags, so the real APK address is
-    // taken from the release assets returned by the GitHub API.
+    /** Zapasowe źródło: GitHub Releases (gdy serwer Stark Control nie działa). */
+    const val API = "https://api.github.com/repos/Darknespl/stark-launcher/releases/latest"
     const val APK = "https://github.com/Darknespl/stark-launcher/releases/download/latest/StarkHUD.apk"
     const val RELEASES_PAGE = "https://github.com/Darknespl/stark-launcher/releases/latest"
 
-    class Release(val build: Int?, val apkUrl: String)
+    class Release(
+        val build: Int?,
+        val apkUrl: String,
+        val source: UpdateLogic.Source,
+        val notes: String = "",
+        val size: Long = 0L,
+        val sha256: String = ""
+    )
 
-    fun latestRelease(): Release {
+    /** Manifest z serwera Stark Control; rzuca wyjątek, gdy serwer/manifest jest zły. */
+    fun starkControlRelease(): Release {
+        val c = URL(MANIFEST_URL).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000
+        c.readTimeout = 8000
+        c.setRequestProperty("Accept", "application/json")
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) throw IllegalStateException("Stark Control: HTTP $code")
+            val json = c.inputStream.bufferedReader().use { it.readText() }
+            val manifest = UpdateLogic.parseManifest(json)
+                ?: throw IllegalStateException("Stark Control: nieprawidłowy manifest aktualizacji")
+            return Release(
+                build = manifest.build,
+                apkUrl = manifest.packageUrl,
+                source = UpdateLogic.Source.STARK_CONTROL,
+                notes = manifest.notes,
+                size = manifest.size,
+                sha256 = manifest.sha256
+            )
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Zapasowe sprawdzenie na GitHubie (dotychczasowy mechanizm). */
+    fun githubRelease(): Release {
         val c = URL(API).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 8000
@@ -32,6 +69,7 @@ object Updater {
             if (code !in 200..299) throw IllegalStateException("GitHub API: HTTP $code")
             val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
             val build = Helpers.parseBuildNumber(json.optString("name"))
+                ?: UpdateLogic.parseVersionBuild(json.optString("tag_name"))
             var apkUrl = APK
             val assets = json.optJSONArray("assets")
             if (assets != null) {
@@ -44,13 +82,28 @@ object Updater {
                     }
                 }
             }
-            return Release(build, apkUrl)
+            return Release(build, apkUrl, UpdateLogic.Source.GITHUB)
         } finally {
             c.disconnect()
         }
     }
 
-    fun latestBuild(): Int? = latestRelease().build
+    /**
+     * Główne sprawdzenie aktualizacji: najpierw własny serwer Stark Control,
+     * a gdy jest niedostępny albo manifest jest nieprawidłowy — zapasowy
+     * GitHub. Źródło jest zawsze jawne w wyniku (Release.source).
+     */
+    fun check(): Release {
+        try {
+            return starkControlRelease()
+        } catch (_: Exception) {
+            return githubRelease()
+        }
+    }
+
+    fun latestRelease(): Release = check()
+
+    fun latestBuild(): Int? = check().build
 
     @Suppress("DEPRECATION")
     fun currentBuild(ctx: Context): Int {
@@ -66,7 +119,69 @@ object Updater {
         }
     }
 
-    fun downloadAndInstall(ctx: Context) {
+    private fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Pobiera APK do pliku tymczasowego. Dla źródła Stark Control rozmiar
+     * i SHA256 muszą zgadzać się z manifestem — przy niezgodności plik jest
+     * usuwany i zgłaszany jest błąd po polsku, nic nie trafia do instalatora.
+     */
+    private fun downloadApk(ctx: Context, release: Release): File {
+        if (!release.apkUrl.startsWith("https://")) {
+            throw IllegalStateException("Adres pobrania aktualizacji nie jest bezpieczny (brak HTTPS).")
+        }
+        val target = File(ctx.cacheDir, "StarkHUD-update.apk")
+        target.delete()
+        val c = URL(release.apkUrl).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000
+        c.readTimeout = 30000
+        c.instanceFollowRedirects = true
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) throw IllegalStateException("Pobieranie aktualizacji: HTTP $code")
+            c.inputStream.use { input ->
+                target.outputStream().use { out -> input.copyTo(out) }
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        } finally {
+            c.disconnect()
+        }
+        if (release.source == UpdateLogic.Source.STARK_CONTROL) {
+            val manifest = UpdateLogic.Manifest(
+                build = release.build ?: 0,
+                version = "build-${release.build}",
+                packageUrl = release.apkUrl,
+                sha256 = release.sha256,
+                size = release.size,
+                notes = release.notes
+            )
+            if (!UpdateLogic.verifyDownload(target.length(), sha256Hex(target), manifest)) {
+                target.delete()
+                throw IllegalStateException(
+                    "Pobrany plik aktualizacji nie zgadza się z manifestem serwera " +
+                        "(rozmiar albo suma SHA256). Instalacja przerwana dla bezpieczeństwa."
+                )
+            }
+        }
+        return target
+    }
+
+    fun downloadAndInstall(ctx: Context, release: Release? = null) {
+        val rel = release ?: check()
+        val apkFile = downloadApk(ctx, rel)
         val installer = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(ctx.packageName)
@@ -74,24 +189,9 @@ object Updater {
         val id = installer.createSession(params)
         val session = installer.openSession(id)
         try {
-            val apkUrl = try {
-                latestRelease().apkUrl
-            } catch (_: Exception) {
-                APK
-            }
-            val c = URL(apkUrl).openConnection() as HttpURLConnection
-            c.connectTimeout = 15000
-            c.readTimeout = 30000
-            c.instanceFollowRedirects = true
-            try {
-                val code = c.responseCode
-                if (code !in 200..299) throw IllegalStateException("Pobieranie aktualizacji: HTTP $code")
-                session.openWrite("StarkHUD.apk", 0, -1).use { out ->
-                    c.inputStream.use { it.copyTo(out) }
-                    session.fsync(out)
-                }
-            } finally {
-                c.disconnect()
+            session.openWrite("StarkHUD.apk", 0, apkFile.length()).use { out ->
+                apkFile.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
             }
             val intent = Intent(ctx, UpdateReceiver::class.java)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
@@ -104,6 +204,8 @@ object Updater {
             } catch (_: Exception) {
             }
             throw e
+        } finally {
+            apkFile.delete()
         }
     }
 }
