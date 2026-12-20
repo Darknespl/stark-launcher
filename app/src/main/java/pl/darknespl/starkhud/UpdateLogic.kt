@@ -157,7 +157,7 @@ object UpdateLogic {
 
     class ContentRange(val start: Long, val end: Long, val total: Long?)
 
-    /** Parsuje nagłówek "bytes 100-199/38712751" albo "bytes 100-199/*". */
+    /** Parsuje nagłówek Content-Range z łącznym rozmiarem albo gwiazdką. */
     fun parseContentRange(header: String?): ContentRange? {
         val h = header?.trim().orEmpty()
         val m = Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
