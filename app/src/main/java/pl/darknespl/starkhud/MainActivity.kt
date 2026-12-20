@@ -138,7 +138,12 @@ class MainActivity : Activity(), HudView.Listener {
     private var events: List<Cal.Ev> = emptyList()
     private var fullWarned = false
     private var lastCharging: Boolean? = null
-    private var screenWasOff = true
+    private var screenWasOff = false
+    // Stark lock screen state: armed only by a real lock cycle, consumed on launch.
+    private var lockArmed = false
+    private var lockShownForUnlock = false
+    private var lockLaunchPending = false
+    private var lockUnlockAtMs = 0L
     private var lastWeather = 0L
     private var favApps: List<AppEntry> = emptyList()
     private val appLoadGeneration = AtomicInteger(0)
@@ -168,7 +173,21 @@ class MainActivity : Activity(), HudView.Listener {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            screenWasOff = true
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenWasOff = true
+                    // A new lock cycle re-arms the Stark screen exactly once.
+                    lockArmed = true
+                    lockShownForUnlock = false
+                    lockLaunchPending = false
+                    lockUnlockAtMs = 0L
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    // Android PIN/fingerprint already succeeded at this point.
+                    lockUnlockAtMs = System.currentTimeMillis()
+                    maybeShowStarkLockScreen()
+                }
+            }
         }
     }
 
@@ -396,7 +415,16 @@ class MainActivity : Activity(), HudView.Listener {
         })
 
 
-        reg(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        reg(screenReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        })
+        // Process (re)created behind the keyguard: arm for this unlock only.
+        try {
+            val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+            if (keyguard.isKeyguardLocked) lockArmed = true
+        } catch (_: Exception) {
+        }
         startupAt = System.currentTimeMillis()
         rules = Auto.load(prefs.rules)
         wake = WakeWord(this)
@@ -460,8 +488,8 @@ class MainActivity : Activity(), HudView.Listener {
         maybeAutoBackup()
         showPendingScreenPreviewIfAny()
         handler.post(statsTick)
+        maybeShowStarkLockScreen()
         if (screenWasOff) {
-            maybeShowStarkLockScreen()
             hud.boot()
             voice.bootSound()
             screenWasOff = false
@@ -911,16 +939,56 @@ class MainActivity : Activity(), HudView.Listener {
         }
     }
 
+    /**
+     * Shows the Stark screen once per unlock, only after Android's own
+     * PIN/fingerprint. Arming survives the keyguard resume (the old code
+     * cleared it there, so the screen often never appeared), is consumed
+     * before launch so it cannot return after entering the HUD, and expires
+     * shortly after ACTION_USER_PRESENT.
+     */
     private fun maybeShowStarkLockScreen() {
-        if (!prefs.starkLockScreen) return
+        if (!::prefs.isInitialized || lockLaunchPending) return
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-        if (keyguard.isKeyguardLocked) return
+        // Fallback if USER_PRESENT was missed while this process was recreated
+        // behind the keyguard: first unlocked foreground resume starts the window.
+        if (lockArmed && resumed && lockUnlockAtMs == 0L && !keyguard.isKeyguardLocked) {
+            lockUnlockAtMs = System.currentTimeMillis()
+        }
+        if (!StarkLockLogic.shouldShow(
+                enabled = prefs.starkLockScreen,
+                armedByLockCycle = lockArmed,
+                keyguardLocked = keyguard.isKeyguardLocked,
+                alreadyShownForUnlock = lockShownForUnlock,
+                lockVisible = false,
+                hudResumed = resumed,
+                unlockAtMs = lockUnlockAtMs,
+                nowMs = System.currentTimeMillis()
+            )
+        ) return
+        lockLaunchPending = true
         handler.postDelayed({
-            if (resumed && prefs.starkLockScreen && !keyguard.isKeyguardLocked) {
-                try {
-                    startActivity(Intent(this, StarkLockActivity::class.java))
-                } catch (_: Exception) {
-                }
+            lockLaunchPending = false
+            val stillOk = StarkLockLogic.shouldShow(
+                enabled = prefs.starkLockScreen,
+                armedByLockCycle = lockArmed,
+                keyguardLocked = keyguard.isKeyguardLocked,
+                alreadyShownForUnlock = lockShownForUnlock,
+                lockVisible = false,
+                hudResumed = resumed,
+                unlockAtMs = lockUnlockAtMs,
+                nowMs = System.currentTimeMillis()
+            )
+            if (!stillOk) return@postDelayed
+            // Consume before launch: one unlock, one Stark screen, no return.
+            lockArmed = false
+            lockShownForUnlock = true
+            try {
+                startActivity(
+                    Intent(this, StarkLockActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                )
+            } catch (_: Exception) {
+                lockShownForUnlock = false
             }
         }, 350L)
     }
