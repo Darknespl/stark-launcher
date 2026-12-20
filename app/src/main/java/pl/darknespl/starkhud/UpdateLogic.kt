@@ -130,6 +130,68 @@ object UpdateLogic {
             isValidSha256(actualSha256) &&
             actualSha256.trim().lowercase() == manifest.sha256
 
+    /** Maksymalna liczba prób pobrania APK w jednej instalacji aktualizacji. */
+    const val MAX_DOWNLOAD_ATTEMPTS = 3
+
+    /** Odstęp przed kolejną próbą pobrania; rośnie, żeby nie dobijać serwera. */
+    fun retryDelayMs(failedAttempt: Int): Long = when (failedAttempt) {
+        1 -> 1500L
+        2 -> 4000L
+        else -> 0L
+    }
+
+    /** Czy błąd HTTP warto ponowić automatycznie (chwilowe błędy serwera/sieci). */
+    fun isRetryableHttp(code: Int): Boolean =
+        code == 408 || code == 425 || code == 429 || code in 500..599
+
+    /**
+     * Czy można bezpiecznie wznowić pobieranie przez Range: mamy część pliku,
+     * znamy docelowy rozmiar i ETag poprzedniej odpowiedzi, więc serwer może
+     * potwierdzić przez If-Range, że to nadal ta sama paczka. Bez ETag albo
+     * bez znanego rozmiaru zaczynamy od zera — finalna weryfikacja rozmiaru
+     * i SHA256 i tak chroni instalator, ale nie mieszamy wersji pliku.
+     */
+    fun canResume(existingBytes: Long, expectedSize: Long, etag: String?): Boolean =
+        existingBytes > 0 && expectedSize > 0 && existingBytes < expectedSize &&
+            !etag.isNullOrBlank()
+
+    class ContentRange(val start: Long, val end: Long, val total: Long?)
+
+    /** Parsuje nagłówek "bytes 100-199/38712751" albo "bytes 100-199/*". */
+    fun parseContentRange(header: String?): ContentRange? {
+        val h = header?.trim().orEmpty()
+        val m = Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
+            .find(h) ?: return null
+        val start = m.groupValues[1].toLongOrNull() ?: return null
+        val end = m.groupValues[2].toLongOrNull() ?: return null
+        if (end < start) return null
+        val total = if (m.groupValues[3] == "*") null
+            else m.groupValues[3].toLongOrNull() ?: return null
+        if (total != null && (total <= end)) return null
+        return ContentRange(start, end, total)
+    }
+
+    /**
+     * Czy odpowiedź 206 pasuje do wznowienia od [expectedStart]: zakres musi
+     * zaczynać się dokładnie tam, gdzie skończył się plik częściowy, a łączny
+     * rozmiar (gdy serwer go podaje) musi zgadzać się z manifestem.
+     */
+    fun isValidResumeResponse(
+        header: String?,
+        expectedStart: Long,
+        expectedSize: Long
+    ): Boolean {
+        val range = parseContentRange(header) ?: return false
+        if (range.start != expectedStart) return false
+        if (expectedSize > 0 && range.total != null && range.total != expectedSize) return false
+        return true
+    }
+
+    /** Komunikat błędu rozmiaru z prawdziwą liczbą bajtów sprzed skasowania pliku. */
+    fun sizeMismatchMessage(actualSize: Long, expectedSize: Long): String =
+        "Pobrany plik aktualizacji ma zły rozmiar " +
+            "($actualSize zamiast $expectedSize bajtów). Instalacja przerwana."
+
     fun sizeLabel(bytes: Long): String = when {
         bytes <= 0 -> ""
         bytes < 1024 * 1024 -> "${bytes / 1024} KB"

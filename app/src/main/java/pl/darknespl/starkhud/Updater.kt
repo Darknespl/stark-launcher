@@ -142,60 +142,154 @@ object Updater {
     }
 
     /**
-     * Pobiera APK do pliku tymczasowego. Dla źródła Stark Control rozmiar
-     * i SHA256 muszą zgadzać się z manifestem — przy niezgodności plik jest
-     * usuwany i zgłaszany jest błąd po polsku, nic nie trafia do instalatora.
+     * Pobiera APK do pliku tymczasowego, do [UpdateLogic.MAX_DOWNLOAD_ATTEMPTS]
+     * prób. Urwane pobieranie jest wznawiane przez Range + If-Range (ETag),
+     * gdy serwer to obsługuje; odpowiedź 200 zamiast 206 oznacza start od
+     * zera. Dla źródła Stark Control rozmiar i SHA256 muszą zgadzać się
+     * z manifestem — przy niezgodności plik jest usuwany i zgłaszany jest
+     * błąd po polsku z prawdziwym rozmiarem sprzed skasowania, a nic nie
+     * trafia do instalatora. Błąd nigdy nie otwiera przeglądarki.
      */
     private fun downloadApk(ctx: Context, release: Release): File {
         if (!release.apkUrl.startsWith("https://")) {
             throw IllegalStateException("Adres pobrania aktualizacji nie jest bezpieczny (brak HTTPS).")
         }
-        val target = File(ctx.cacheDir, "StarkHUD-update.apk")
-        target.delete()
-        val c = URL(release.apkUrl).openConnection() as HttpURLConnection
-        c.connectTimeout = 15000
-        c.readTimeout = 30000
-        c.instanceFollowRedirects = true
-        try {
-            val code = c.responseCode
-            if (code !in 200..299) throw IllegalStateException("Pobieranie aktualizacji: HTTP $code")
-            c.inputStream.use { input ->
-                target.outputStream().use { out -> input.copyTo(out) }
-            }
-        } catch (e: Exception) {
-            target.delete()
-            throw e
-        } finally {
-            c.disconnect()
-        }
-        // Weryfikacja rozmiaru i SHA256, gdy źródło je podaje (Stark Control
-        // zawsze, GitHub przez digest assetu). Przy niezgodności plik znika
-        // i nic nie trafia do instalatora.
-        if (release.size > 0 && target.length() != release.size) {
-            target.delete()
-            throw IllegalStateException(
-                "Pobrany plik aktualizacji ma zły rozmiar " +
-                    "(${target.length()} zamiast ${release.size} bajtów). Instalacja przerwana."
-            )
-        }
-        if (UpdateLogic.isValidSha256(release.sha256) &&
-            sha256Hex(target) != release.sha256.lowercase()
-        ) {
-            target.delete()
-            throw IllegalStateException(
-                "Pobrany plik aktualizacji nie zgadza się z sumą SHA256 źródła " +
-                    "${release.source.label}. Instalacja przerwana dla bezpieczeństwa."
-            )
-        }
         if (release.source == UpdateLogic.Source.STARK_CONTROL &&
             !UpdateLogic.isValidSha256(release.sha256)
         ) {
-            target.delete()
             throw IllegalStateException(
                 "Manifest Stark Control nie zawiera prawidłowej sumy SHA256. Instalacja przerwana."
             )
         }
-        return target
+        val target = File(ctx.cacheDir, "StarkHUD-update.apk")
+        target.delete()
+        var etag: String? = null
+        var lastError: Exception? = null
+        var attemptsUsed = 0
+        for (attempt in 1..UpdateLogic.MAX_DOWNLOAD_ATTEMPTS) {
+            attemptsUsed = attempt
+            try {
+                etag = downloadAttempt(release, target, etag)
+                val actualSize = target.length()
+                if (release.size > 0 && actualSize != release.size) {
+                    // Za mało bajtów: zostaw plik częściowy i wznów w kolejnej
+                    // próbie. Za dużo: plik jest podejrzany, zacznij od zera.
+                    if (actualSize > release.size) {
+                        target.delete()
+                        etag = null
+                    }
+                    throw IllegalStateException(
+                        UpdateLogic.sizeMismatchMessage(actualSize, release.size)
+                    )
+                }
+                if (UpdateLogic.isValidSha256(release.sha256) &&
+                    sha256Hex(target) != release.sha256.lowercase()
+                ) {
+                    target.delete()
+                    etag = null
+                    throw IllegalStateException(
+                        "Pobrany plik aktualizacji nie zgadza się z sumą SHA256 źródła " +
+                            "${release.source.label}. Instalacja przerwana dla bezpieczeństwa."
+                    )
+                }
+                return target
+            } catch (e: Exception) {
+                lastError = e
+                if (!isRetryable(e) || attempt == UpdateLogic.MAX_DOWNLOAD_ATTEMPTS) break
+                try {
+                    Thread.sleep(UpdateLogic.retryDelayMs(attempt))
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+        }
+        // Zapamiętaj prawdziwy rozmiar PRZED skasowaniem, żeby komunikat
+        // nie pokazywał mylącego 0 bajtów.
+        val actualSize = target.length()
+        target.delete()
+        val detail = lastError?.message?.takeIf { it.isNotBlank() }
+            ?: "nie udało się pobrać pliku aktualizacji"
+        val sizeInfo = if (release.size > 0 && actualSize != release.size &&
+            !detail.contains("zły rozmiar")
+        ) {
+            " Pobrano $actualSize z ${release.size} bajtów."
+        } else {
+            ""
+        }
+        throw IllegalStateException(
+            "$detail$sizeInfo Prób pobrania: $attemptsUsed."
+        )
+    }
+
+    /** Czy błąd pobrania warto ponowić automatycznie. */
+    private fun isRetryable(e: Exception): Boolean {
+        val message = e.message.orEmpty()
+        val http = Regex("""HTTP (\d{3})""").find(message)
+            ?.groupValues?.get(1)?.toIntOrNull()
+        if (http != null) return UpdateLogic.isRetryableHttp(http)
+        // Błędy sieci, urwane pobieranie, zły rozmiar i zła suma SHA256
+        // (możliwe uszkodzenie w trakcie transferu) ponawiamy; błędy
+        // konfiguracji (brak HTTPS, zły manifest) nie mają sensu ponawiać.
+        return e is java.io.IOException ||
+            message.contains("zły rozmiar") ||
+            message.contains("sumą SHA256") ||
+            message.contains("wznowienia")
+    }
+
+    /**
+     * Jedna próba pobrania. Zwraca ETag odpowiedzi (do wznowienia przez
+     * If-Range). Plik częściowy zostaje na dysku po błędzie sieci, żeby
+     * kolejna próba mogła wznowić od miejsca urwania.
+     */
+    private fun downloadAttempt(release: Release, target: File, etag: String?): String? {
+        val existing = if (target.exists()) target.length() else 0L
+        val resume = UpdateLogic.canResume(existing, release.size, etag)
+        if (existing > 0 && !resume) target.delete()
+        val offset = if (resume) existing else 0L
+        val c = URL(release.apkUrl).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000
+        c.readTimeout = 60000
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("Accept-Encoding", "identity")
+        if (resume) {
+            c.setRequestProperty("Range", "bytes=$offset-")
+            c.setRequestProperty("If-Range", etag.orEmpty())
+        }
+        try {
+            val code = c.responseCode
+            val responseEtag = c.getHeaderField("ETag") ?: etag
+            when {
+                code == 206 && resume -> {
+                    val range = c.getHeaderField("Content-Range")
+                    if (!UpdateLogic.isValidResumeResponse(range, offset, release.size)) {
+                        target.delete()
+                        throw IllegalStateException(
+                            "Serwer zwrócił nieprawidłowy zakres wznowienia pobrania."
+                        )
+                    }
+                    c.inputStream.use { input ->
+                        java.io.FileOutputStream(target, true).use { out ->
+                            input.copyTo(out)
+                        }
+                    }
+                }
+                code in 200..299 -> {
+                    // Serwer zignorował Range albo to pierwsza próba: od zera.
+                    c.inputStream.use { input ->
+                        target.outputStream().use { out -> input.copyTo(out) }
+                    }
+                }
+                code == 416 && release.size > 0 && target.length() == release.size -> {
+                    // Plik częściowy jest już kompletny; weryfikacja wyżej
+                    // rozstrzygnie o rozmiarze i SHA256.
+                }
+                else -> throw IllegalStateException("Pobieranie aktualizacji: HTTP $code")
+            }
+            return responseEtag
+        } finally {
+            c.disconnect()
+        }
     }
 
     fun downloadAndInstall(ctx: Context, release: Release? = null) {
