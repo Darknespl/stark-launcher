@@ -115,6 +115,74 @@ class UpdateLogicTest {
     }
 
     @Test
+    fun downloadRetryPolicy() {
+        assertEquals(3, UpdateLogic.MAX_DOWNLOAD_ATTEMPTS)
+        assertEquals(1500L, UpdateLogic.retryDelayMs(1))
+        assertEquals(4000L, UpdateLogic.retryDelayMs(2))
+        assertEquals(0L, UpdateLogic.retryDelayMs(3))
+        assertTrue(UpdateLogic.isRetryableHttp(500))
+        assertTrue(UpdateLogic.isRetryableHttp(503))
+        assertTrue(UpdateLogic.isRetryableHttp(408))
+        assertTrue(UpdateLogic.isRetryableHttp(429))
+        assertFalse(UpdateLogic.isRetryableHttp(404))
+        assertFalse(UpdateLogic.isRetryableHttp(403))
+        assertFalse(UpdateLogic.isRetryableHttp(200))
+    }
+
+    @Test
+    fun resumeRequiresPartialFileKnownSizeAndEtag() {
+        val etag = "\"be818554\""
+        assertTrue(UpdateLogic.canResume(1000, 38712751, etag))
+        assertFalse(UpdateLogic.canResume(0, 38712751, etag))
+        assertFalse(UpdateLogic.canResume(38712751, 38712751, etag))
+        assertFalse(UpdateLogic.canResume(40000000, 38712751, etag))
+        assertFalse(UpdateLogic.canResume(1000, 0, etag))
+        assertFalse(UpdateLogic.canResume(1000, 38712751, null))
+        assertFalse(UpdateLogic.canResume(1000, 38712751, "  "))
+    }
+
+    @Test
+    fun contentRangeParsingAndResumeValidation() {
+        val range = UpdateLogic.parseContentRange("bytes 1000-38712750/38712751")
+        assertNotNull(range)
+        assertEquals(1000L, range!!.start)
+        assertEquals(38712750L, range.end)
+        assertEquals(38712751L, range.total)
+        assertNull(UpdateLogic.parseContentRange(null))
+        assertNull(UpdateLogic.parseContentRange("bytes abc"))
+        assertNull(UpdateLogic.parseContentRange("bytes 200-100/1000"))
+        assertNull(UpdateLogic.parseContentRange("bytes 0-1000/1000"))
+
+        assertTrue(
+            UpdateLogic.isValidResumeResponse(
+                "bytes 1000-38712750/38712751", expectedStart = 1000, expectedSize = 38712751
+            )
+        )
+        // Zakres od innego miejsca niż koniec pliku częściowego: nie wznawiamy.
+        assertFalse(
+            UpdateLogic.isValidResumeResponse(
+                "bytes 0-38712750/38712751", expectedStart = 1000, expectedSize = 38712751
+            )
+        )
+        // Łączny rozmiar inny niż w manifeście: inna paczka, nie mieszamy.
+        assertFalse(
+            UpdateLogic.isValidResumeResponse(
+                "bytes 1000-1999/2000", expectedStart = 1000, expectedSize = 38712751
+            )
+        )
+        assertFalse(UpdateLogic.isValidResumeResponse(null, 1000, 38712751))
+    }
+
+    @Test
+    fun sizeMismatchMessageShowsRealBytes() {
+        // Regresja build-99: komunikat pokazywał 0, bo plik kasowano przed
+        // odczytem rozmiaru. Wiadomość ma nieść prawdziwą liczbę bajtów.
+        val message = UpdateLogic.sizeMismatchMessage(12345678, 38712751)
+        assertTrue(message.contains("12345678 zamiast 38712751 bajtów"))
+        assertFalse(message.contains("(0 zamiast"))
+    }
+
+    @Test
     fun httpsUrlValidation() {
         assertTrue(UpdateLogic.isHttpsUrl("https://54-37-223-37.sslip.io/updates/stark-hud/stable/package"))
         assertFalse(UpdateLogic.isHttpsUrl("http://54-37-223-37.sslip.io/package"))

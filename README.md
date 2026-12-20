@@ -140,7 +140,11 @@ nieprawidłowy, aplikacja przechodzi zapasowo na najnowsze wydanie
 z GitHuba i pobiera asset `StarkHUD.apk` bezpośrednio w aplikacji.
 Kliknięcie „Instaluj” nigdy nie otwiera przeglądarki ani strony wydania;
 przy błędzie aplikacja pokazuje dokładny powód i pozwala spróbować
-ponownie. Źródło
+ponownie. Pobieranie APK ponawia się automatycznie do 3 prób, a urwany
+transfer jest wznawiany przez Range + If-Range (ETag), gdy serwer to
+obsługuje; przed instalacją rozmiar i SHA256 muszą zgadzać się
+z manifestem, a komunikat błędu pokazuje prawdziwą liczbę pobranych
+bajtów. Źródło
 aktualizacji jest zawsze pokazane w dialogu i w **Ustawienia → System →
 Źródło aktualizacji** (razem z serwerem, kanałem i ostatnim sprawdzeniem).
 Poprzednie wydania zostają w GitHub Releases, więc można wrócić do
