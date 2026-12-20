@@ -1,6 +1,8 @@
 package pl.darknespl.starkhud
 
 import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -11,13 +13,14 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 /**
  * Optional Stark screen shown only after Android's keyguard has already been
@@ -30,7 +33,12 @@ class StarkLockActivity : Activity() {
     private lateinit var date: TextView
     private lateinit var notifs: LinearLayout
     private var torchOn = false
+    private var dismissed = false
+    private var downX = 0f
     private var downY = 0f
+    private var trackingTouch = false
+    private var touchStartedOnNotifs = false
+    private lateinit var scroll: ScrollView
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -42,17 +50,29 @@ class StarkLockActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Never before Android's PIN/fingerprint, whatever launched us.
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (keyguard.isKeyguardLocked) {
+            finish()
+            return
+        }
         Fonts.init(this)
         val prefs = Prefs(this)
         Holo.apply(prefs.theme)
 
-        val scroll = ScrollView(this).apply { setBackgroundColor(Holo.BG) }
+        scroll = ScrollView(this).apply {
+            setBackgroundColor(Holo.BG)
+            // Stretch the content to the full viewport on tall screens.
+            isFillViewport = true
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), dp(42), dp(22), dp(28))
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(28), dp(22), dp(28))
+            layoutParams = FrameLayout.LayoutParams(Holo.MATCH, Holo.MATCH)
         }
         scroll.addView(root)
+        root.addView(spacer())
         root.addView(Holo.label(this, "STARK HUD", 13f, Holo.SOFT, Fonts.display).apply {
             letterSpacing = 0.28f
             gravity = Gravity.CENTER
@@ -76,7 +96,7 @@ class StarkLockActivity : Activity() {
                     .putExtra("jarvis_conversation", true)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             )
-            finish()
+            dismissOnce()
         }, weightParams())
         row1.addView(actionButton("LATARKA") { toggleTorch() }, weightParams())
         row1.addView(actionButton("APARAT") {
@@ -95,12 +115,13 @@ class StarkLockActivity : Activity() {
             } catch (_: Exception) {
             }
         }, weightParams())
-        row2.addView(actionButton("ODBLOKUJ STARKA") { finish() }, weightParams())
+        row2.addView(actionButton("ODBLOKUJ STARKA") { dismissOnce() }, weightParams())
         root.addView(row2)
 
+        root.addView(spacer())
         root.addView(Holo.label(this, "Przesuń w górę, aby wejść do HUD-a", 12f, Holo.CYAN).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(28), 0, 0)
+            setPadding(0, dp(18), 0, 0)
         })
         setContentView(scroll)
         NotifService.listen(notifListener)
@@ -126,25 +147,62 @@ class StarkLockActivity : Activity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> downY = event.rawY
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+                trackingTouch = true
+                touchStartedOnNotifs = isOnNotifications(event.rawX, event.rawY)
+            }
             MotionEvent.ACTION_UP -> {
-                val dy = event.rawY - downY
-                if (dy < -90f * resources.displayMetrics.density && abs(dy) > 60f) {
-                    finish()
+                if (trackingTouch && StarkLockLogic.swipeDismisses(
+                        dxPx = event.rawX - downX,
+                        dyPx = event.rawY - downY,
+                        density = resources.displayMetrics.density,
+                        startedOnNotifications = touchStartedOnNotifs,
+                        notificationsScrollable = ::scroll.isInitialized &&
+                            (scroll.canScrollVertically(-1) || scroll.canScrollVertically(1))
+                    )
+                ) {
+                    trackingTouch = false
+                    dismissOnce()
                     return true
                 }
+                trackingTouch = false
             }
+            // A cancelled or multi-touch gesture must never dismiss the screen.
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> trackingTouch = false
         }
         return super.dispatchTouchEvent(event)
     }
 
+    private fun isOnNotifications(rawX: Float, rawY: Float): Boolean {
+        if (!::notifs.isInitialized || notifs.visibility != View.VISIBLE) return false
+        val loc = IntArray(2)
+        notifs.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX <= loc[0] + notifs.width &&
+            rawY >= loc[1] && rawY <= loc[1] + notifs.height
+    }
+
+    /** Single exit path: gesture, button and notification taps cannot double-finish. */
+    private fun dismissOnce() {
+        if (dismissed) return
+        dismissed = true
+        finish()
+    }
+
+    private fun spacer(): View = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(Holo.MATCH, 0, 1f)
+    }
+
     private fun buttonRow(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
-        layoutParams = LinearLayout.LayoutParams(Holo.MATCH, Holo.WRAP).apply { topMargin = dp(10) }
+        // Fixed row height: a two-line label can no longer stretch its button
+        // taller than its neighbours (the ALARMOWE / TELEFON bug).
+        layoutParams = LinearLayout.LayoutParams(Holo.MATCH, dp(64)).apply { topMargin = dp(10) }
     }
 
     private fun weightParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+        LinearLayout.LayoutParams(0, Holo.MATCH, 1f).apply {
             marginStart = dp(4)
             marginEnd = dp(4)
         }
@@ -152,6 +210,9 @@ class StarkLockActivity : Activity() {
     private fun actionButton(text: String, action: () -> Unit): TextView =
         Holo.label(this, text, 12f, Holo.CYAN, Fonts.display).apply {
             gravity = Gravity.CENTER
+            maxLines = 2
+            includeFontPadding = false
+            setPadding(dp(6), dp(4), dp(6), dp(4))
             background = Holo.frame(this@StarkLockActivity, 0x14)
             contentDescription = text
             setOnClickListener { action() }
@@ -182,7 +243,7 @@ class StarkLockActivity : Activity() {
             notifs.addView(card(item.app, body).apply {
                 setOnClickListener {
                     NotifService.open(this@StarkLockActivity, item)
-                    finish()
+                    dismissOnce()
                 }
             })
         }

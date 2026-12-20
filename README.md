@@ -29,7 +29,9 @@ konfigurowalne gesty lewej/prawej/dolnej krawędzi z wyjątkami aplikacji,
 panel szybkich ustawień (latarka, DND, głośność, jasność, Wi-Fi/Bluetooth/
 tryb samolotowy przez oficjalne panele), grupowane powiadomienia z akcjami
 i wyciszaniem na godzinę, kafelek szybkich ustawień Androida, opcjonalny
-ekran Starka po systemowym odblokowaniu oraz prawdziwą, minimalną
+ekran Starka po systemowym odblokowaniu (pokazuje się tylko raz na jedno
+odblokowanie, dopiero po PIN-ie/odcisku Androida i nie wraca po wejściu do
+HUD-a) oraz prawdziwą, minimalną
 przeglądarkę Starka mogącą trzymać rolę domyślnej przeglądarki. Panel trybu
 pokazuje checklistę launchera, powiadomień, agenta, administratora blokady,
 przeglądarki, nakładki, kafelka, DND i jasności systemowej z przejściami do
