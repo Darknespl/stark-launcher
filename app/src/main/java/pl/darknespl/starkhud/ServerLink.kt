@@ -87,6 +87,17 @@ object ServerLink {
 
     fun lastError(ctx: Context): String = prefs(ctx).getString("last_error", "").orEmpty()
 
+    // Ostatni udany heartbeat (lastCheckAt zmienia się też przy błędach).
+    fun lastHeartbeatOkAt(ctx: Context): Long =
+        prefs(ctx).getLong("last_heartbeat_ok_at", 0L)
+
+    fun handledCommandCount(ctx: Context): Int = handledCommandIds(ctx).size
+
+    fun lastCommandAt(ctx: Context): Long = prefs(ctx).getLong("last_command_at", 0L)
+
+    fun lastCommandError(ctx: Context): String =
+        prefs(ctx).getString("last_command_error", "").orEmpty()
+
     // null = jeszcze nie sprawdzano po sparowaniu.
     fun serverOnline(ctx: Context): Boolean? {
         val p = prefs(ctx)
@@ -147,6 +158,10 @@ object ServerLink {
     }
 
     private fun deviceJson(ctx: Context): JSONObject = JSONObject()
+        // Stabilny ID instalacji (losowy UUID spoza kopii ustawień);
+        // serwer trzyma tylko hash i po nim rozpoznaje ten sam telefon
+        // przy ponownym parowaniu. Bez IMEI/seriali.
+        .put("install_id", InstallId.get(ctx))
         .put("name", deviceName())
         .put("model", Build.MODEL.orEmpty())
         .put("hud_version", hudVersion(ctx))
@@ -241,6 +256,7 @@ object ServerLink {
             .apply()
         Journal.add(ctx, "JARVIS", "Sparowano telefon z serwerem Stark Control.")
         ServerPoll.schedule(ctx)
+        ServerFastChannel.start(ctx)
         return try {
             heartbeat(ctx)
         } catch (_: Exception) {
@@ -251,6 +267,9 @@ object ServerLink {
     // Odłącza urządzenie lokalnie: kasuje token i stan, zatrzymuje polling.
     fun unpair(ctx: Context) {
         ServerPoll.cancel(ctx)
+        ServerFastChannel.stop()
+        // ID instalacji celowo zostaje: ponowne parowanie tego samego
+        // telefonu ma trafić w ten sam rekord urządzenia na serwerze.
         prefs(ctx).edit()
             .remove("device_id")
             .remove("token_enc")
@@ -340,6 +359,7 @@ object ServerLink {
 
         val e = prefs(ctx).edit()
             .putBoolean("online", true)
+            .putLong("last_heartbeat_ok_at", System.currentTimeMillis())
             .putLong("last_check_at", System.currentTimeMillis())
             .putString("last_summary", ServerLinkLogic.spokenSummary(hb, current, channel(ctx)))
             .putString("last_build_summary", ServerLinkLogic.spokenLastBuild(hb))
@@ -449,13 +469,31 @@ object ServerLink {
         }
     }
 
-    private fun executeCommands(ctx: Context, hb: ServerLinkLogic.Heartbeat) {
-        for (command in hb.commands) {
-            if (command.status.lowercase() in setOf("done", "failed", "completed")) continue
-            if (command.id in handledCommandIds(ctx)) {
-                ack(ctx, command.id, "done", "Polecenie już wykonane wcześniej na telefonie.")
-                continue
-            }
+    private fun executeCommands(ctx: Context, hb: ServerLinkLogic.Heartbeat) =
+        executeCommandList(ctx, hb.commands)
+
+    // Polecenia z szybkiego kanału (long-polling) idą dokładnie tą samą
+    // ścieżką co z heartbeat: deduplikacja po id, ack i dziennik.
+    fun executeFastCommands(
+        ctx: Context,
+        commands: List<ServerLinkLogic.ServerCommand>
+    ) = executeCommandList(ctx.applicationContext, commands)
+
+    private fun executeCommandList(
+        ctx: Context,
+        commands: List<ServerLinkLogic.ServerCommand>
+    ) {
+        // Ten sam zamek co heartbeat: polecenie z kanału i z heartbeat
+        // nie wykonają się równolegle ani dwa razy.
+        synchronized(heartbeatLock) {
+        val filtered = ProfessionalLogic.filterCommands(commands, handledCommandIds(ctx))
+        for (command in filtered.alreadyHandled) {
+            ack(ctx, command.id, "done", "Polecenie już wykonane wcześniej na telefonie.")
+        }
+        for (command in filtered.toExecute) {
+            prefs(ctx).edit()
+                .putLong("last_command_at", System.currentTimeMillis())
+                .apply()
             var status = "done"
             var detail = ""
             try {
@@ -564,10 +602,38 @@ object ServerLink {
                 status = "failed"
                 detail = e.message?.take(300) ?: "Błąd wykonania polecenia ${command.type}."
             }
+            if (status == "failed") {
+                prefs(ctx).edit()
+                    .putString("last_command_error", "${command.type}: $detail".take(300))
+                    .apply()
+            }
             rememberCommand(ctx, command.id)
             ack(ctx, command.id, status, detail)
             journal(ctx, "command_${command.type}", "Polecenie ${command.type}: $status — $detail")
         }
+        }
+    }
+
+    // Szybki kanał poleceń: long-polling do timeoutSeconds na serwerze.
+    // Zwraca polecenia (może być pusta lista po timeoutcie). Starszy
+    // serwer bez endpointu zwraca HTTP 404 i kanał pauzuje z fallbackiem
+    // do okresowego heartbeat. Wołaj tylko z wątku tła.
+    fun waitForCommands(
+        ctx: Context,
+        timeoutSeconds: Int
+    ): List<ServerLinkLogic.ServerCommand> {
+        val app = ctx.applicationContext
+        if (!isPaired(app)) throw ServerException(401, "Urządzenie nie jest sparowane z serwerem.")
+        val timeout = timeoutSeconds.coerceIn(1, 60)
+        val (code, text) = request(
+            app,
+            "GET",
+            "/api/device/commands/wait?timeout=$timeout",
+            timeoutMs = (timeout + 10) * 1000
+        )
+        val okText = requireOk(code, text, "szybki kanał poleceń")
+        if (okText.isBlank()) return emptyList()
+        return ServerLinkLogic.parseCommandsJson(okText)
     }
 
     // Okresowe sprawdzenie przy otwarciu aplikacji (z ograniczeniem, żeby
@@ -576,6 +642,7 @@ object ServerLink {
         val app = ctx.applicationContext
         if (!isPaired(app)) return
         ServerPoll.schedule(app)
+        ServerFastChannel.start(app)
         val last = prefs(app).getLong("last_poll_at", 0L)
         if (System.currentTimeMillis() - last < 60_000L) return
         Thread {
