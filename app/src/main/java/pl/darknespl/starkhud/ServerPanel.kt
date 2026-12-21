@@ -62,7 +62,7 @@ class ServerPanel(a: MainActivity, host: FrameLayout) :
     }
 
     // Operacja sieciowa w tle; wynik mówi Jarvis i odświeża panel.
-    private fun runAsync(label: String, block: () -> String, after: (() -> Unit)? = null) {
+    private fun runAsync(label: String, after: (() -> Unit)? = null, block: () -> String) {
         if (busy) {
             a.say("Poprzednia operacja na serwerze jeszcze trwa, sir.")
             return
