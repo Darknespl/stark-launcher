@@ -168,6 +168,11 @@
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
+        <!-- Okresowe sprawdzanie serwera Stark Control (AlarmManager inexact,
+             tylko po dobrowolnym sparowaniu; bez nowych uprawnień). -->
+        <receiver
+            android:name=".ServerPollReceiver"
+            android:exported="false" />
         <activity
             android:name=".StarkBrowserActivity"
             android:exported="true"

@@ -158,6 +158,50 @@ tymczasowy, a testowy VPS wygasa 2026-12-26 (odnawianie ręczne) — po
 przepięciu na własną domenę trzeba zaktualizować adres serwera w aplikacji;
 do tego czasu zapasowy GitHub chroni aktualizacje przed awarią serwera.
 
+### Centrum serwera (połączenie ze Stark Control)
+
+Opcjonalnie telefon może połączyć się z własnym serwerem Stark Control:
+**panel kontrolny → „CENTRUM SERWERA”**, **Ustawienia → Centrum serwera**
+albo komenda „serwer”. Parowanie jest dobrowolne — kod generujesz w panelu
+Stark Control w zakładce **Urządzenia** i wpisujesz go w Centrum serwera.
+Bez parowania aplikacja działa jak dotąd, a telefon niczego okresowo nie
+wysyła. Po sparowaniu telefon wysyła tylko nazwę i model urządzenia,
+wersję Stark HUD, poziom baterii i status aktualizacji (bez IMEI, numerów
+seryjnych i lokalizacji); token urządzenia jest zaszyfrowany kluczem
+Android Keystore i nie trafia do kopii ustawień.
+
+W Centrum serwera zobaczysz monitoring VPS (CPU, RAM, dysk, usługi,
+ważność VPS), ostatni build i kolejkę Stark Build, alerty, historię wersji
+z rollbackiem, pliki serwera (pobieranie do Pobranych i wysyłka z telefonu,
+limit 100 MB) oraz dziennik zdarzeń. Przyciski „Zbuduj aktualizację”,
+„Backup serwera” i „Zweryfikuj backup” działają po potwierdzeniu; te same
+akcje wywołują komendy „zbuduj aktualizację” i „backup serwera” (samo
+„backup”/„kopia” nadal oznacza kopię ustawień telefonu). Komendy „sprawdź
+serwer” i „ostatni build” odpowiadają danymi z serwera.
+
+Sprawdzanie jest okresowe — co ok. 15 minut i przy otwarciu aplikacji —
+a nie push, więc polecenia z panelu (powiadomienie, sprawdzenie
+aktualizacji, status, prośba o kopię ustawień) docierają przy najbliższym
+sprawdzeniu. Powiadomienia Androida z kanału „Serwer Stark” informują m.in.
+o nowym i padniętym buildzie, niedostępności i powrocie serwera oraz małym
+miejscu na dysku; po restarcie telefonu okresowe sprawdzanie wraca po
+pierwszym otwarciu Stark HUD.
+
+Kanał aktualizacji (stable/beta) wybierasz w Centrum serwera; domyślnie
+jest stable jak dotąd. Kanał beta pobiera manifest beta z serwera i przy
+jego braku zgłasza błąd zamiast instalować wersję stable albo z GitHuba.
+Rollback wydania zmienia opublikowaną wersję na serwerze, ale Android
+zwykle odmawia instalacji starszego `versionCode` na nowszy, więc telefon
+z nowszym buildem może nie przyjąć cofniętej wersji jako aktualizacji.
+
+Kopia ustawień na serwerze jest szyfrowana Twoim hasłem (PBKDF2 + AES-GCM)
+jeszcze na telefonie — serwer przechowuje tylko szyfrogram, a hasło nie
+jest zapisywane i podajesz je przy każdej wysyłce/pobraniu. Kopia nie
+zawiera klucza Gemini ani tokenu serwera. Przy konflikcie rewizji
+aplikacja nie nadpisuje kopii po cichu, tylko prosi o pobranie nowszej
+wersji najpierw. Urządzenie odłączysz w Centrum serwera (token kasowany
+lokalnie) albo w panelu Stark Control.
+
 ### Stały podpis APK i jednorazowa migracja
 
 Każdy build Stark HUD — z GitHub Actions, ze Stark Build na VPS i lokalny —
