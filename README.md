@@ -202,6 +202,56 @@ aplikacja nie nadpisuje kopii po cichu, tylko prosi o pobranie nowszej
 wersji najpierw. Urządzenie odłączysz w Centrum serwera (token kasowany
 lokalnie) albo w panelu Stark Control.
 
+### Automatyzacje Jarvisa
+
+Ekran **AUTOMATYZACJE JARVISA** otwierasz z **Ustawień → Automatyzacje
+Jarvisa**, z **Centrum serwera → Automatyzacje Jarvisa** albo komendą
+„automatyzacje” (głosowo lub tekstowo). W jednym miejscu są reguły
+telefonu, powiadomienia i polecenia z serwera, lista reguł z serwera
+(jeśli Stark Control przysyła ją w heartbeat jako `automations`) oraz
+własne reguły głosowe (dodawanie, włączanie/wyłączanie, test, usuwanie).
+
+Nowe reguły telefonu są **domyślnie wyłączone** i działają też bez
+parowania z serwerem:
+
+- **Poranny briefing o godzinie** (domyślnie 07:30) — powiadomienie HUD
+  z baterią, zadaniami, a po sparowaniu też podsumowaniem serwera. To
+  osobna reguła od briefingu po porannym odblokowaniu telefonu.
+- **Wieczorne przypomnienie o kopii ustawień** (domyślnie 21:30) — tylko
+  przypomnienie. Zaszyfrowaną kopię wysyłasz sam w Centrum serwera,
+  podając hasło kopii; hasło nie jest przechowywane na telefonie, więc
+  automatyzacja sama kopii nie wyśle.
+- **Niska bateria: propozycja oszczędzania** (domyślnie próg 20%) — tylko
+  powiadomienie z propozycją trybu oszczędnego i przyciskiem do ustawień
+  baterii Androida. Aplikacja sama niczego nie zmienia w telefonie, a
+  propozycja nie powtarza się w tym samym cyklu rozładowania.
+
+Każda reguła ma włącz/wyłącz, ustawienie godziny albo progu i akcję
+testową oznaczoną jako TEST (nic nie jest wtedy wysyłane). Komenda „test
+automatyzacji” wysyła próbne powiadomienie HUD. Godziny alarmów są
+niedokładne (Android może je przesunąć o kilka minut), a po restarcie
+telefonu reguły wracają po pierwszym otwarciu Stark HUD.
+
+Po sparowaniu powiadomienia z serwera są domyślnie włączone (przełącznik
+w Centrum serwera i na ekranie automatyzacji): nowy i padnięty build,
+niedostępność i powrót serwera, mało dysku oraz alerty serwera/buildów
+jako powiadomienia HUD, bez duplikatów przy kolejnych sprawdzeniach.
+Polecenia automatyzacji z panelu Stark Control docierają przy okresowym
+sprawdzeniu co ok. 15 minut (to nie jest push). Silnik reguł serwera
+wysyła je jako powiadomienia `notify` z gotową treścią (poranny briefing,
+wieczorne przypomnienie o kopii, alerty i buildy) — telefon rozpoznaje je
+i pokazuje z właściwym tytułem oraz panelem po kliknięciu, a przełącznik
+powiadomień z serwera je wstrzymuje. Telefon obsługuje też bezpośrednie
+typy poleceń `morning_briefing`, `evening_backup_reminder` i
+`server_alert` (z aliasami i prefiksem `automation_`).
+Reguły zdefiniowane na serwerze włączasz i wyłączasz w Stark Control
+(panel WWW albo aplikacja → Automatyzacje); na serwerze powiadomienia o
+buildach i alertach są domyślnie włączone, a briefing i przypomnienie o
+kopii domyślnie wyłączone. Włącz briefing i przypomnienie tylko w jednym
+miejscu — na telefonie albo na serwerze — żeby nie przychodziły
+podwójnie. Gdy serwer przyśle listę reguł w heartbeat (`automations`),
+telefon pokazuje ich stan na ekranie automatyzacji.
+
 ### Stały podpis APK i jednorazowa migracja
 
 Każdy build Stark HUD — z GitHub Actions, ze Stark Build na VPS i lokalny —

@@ -66,8 +66,9 @@ object ServerPoll {
         }
     }
 
-    // Powiadomienie Androida w kanale „Serwer Stark”; klik otwiera Centrum serwera.
-    fun notify(ctx: Context, title: String, body: String, id: Int) {
+    // Powiadomienie Androida w kanale „Serwer Stark”; klik otwiera Centrum
+    // serwera albo wskazany panel (np. "automations" dla briefingu).
+    fun notify(ctx: Context, title: String, body: String, id: Int, panel: String = "server") {
         val app = ctx.applicationContext
         if (Build.VERSION.SDK_INT >= 33 &&
             app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
@@ -81,7 +82,7 @@ object ServerPoll {
                 .apply { description = "Nowy build, awarie i polecenia z panelu Stark Control" }
         )
         val openIntent = Intent(app, MainActivity::class.java).apply {
-            putExtra("open_panel", "server")
+            putExtra("open_panel", panel)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         val pending = PendingIntent.getActivity(

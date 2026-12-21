@@ -104,6 +104,21 @@ object ServerLinkLogic {
         val createdAt: String
     )
 
+    // Reguła automatyzacji zdefiniowana na serwerze Stark Control (jeśli
+    // serwer udostępnia listę w heartbeat jako "automations"). Telefon ją
+    // tylko pokazuje; włączanie/wyłączanie odbywa się w panelu Stark
+    // Control, a wykonanie dociera jako polecenie (commands).
+    class ServerAutomation(
+        val id: String,
+        val name: String,
+        val type: String,
+        val enabled: Boolean,
+        val schedule: String,
+        val description: String,
+        val lastRun: String,
+        val nextRun: String
+    )
+
     class SyncMeta(
         val revision: Long,
         val updatedAt: String,
@@ -123,6 +138,7 @@ object ServerLinkLogic {
         val events: List<ServerEvent>,
         val latestEventId: String,
         val commands: List<ServerCommand>,
+        val automations: List<ServerAutomation> = emptyList(),
         val sync: SyncMeta?,
         val pollIntervalSeconds: Long,
         val notificationsNote: String
@@ -247,6 +263,47 @@ object ServerLinkLogic {
             )
         }
 
+    // Lista reguł automatyzacji z heartbeat ("automations"). Serwer może
+    // nazywać pola różnie, więc czytamy kilka wariantów i nigdy nie rzucamy.
+    // Brak listy (starszy Stark Control) = pusta lista, działają reguły
+    // telefonu z ekranu Automatyzacje Jarvisa.
+    fun parseAutomations(arr: List<Any?>): List<ServerAutomation> =
+        arr.mapNotNull { item ->
+            val o = (item as? Map<*, *>)?.asStringMap() ?: return@mapNotNull null
+            val type = o.str("type").ifBlank { o.str("kind") }.trim().lowercase()
+            val name = o.str("name").ifBlank { o.str("title") }
+                .ifBlank { automationTypeLabel(type) }
+            if (name.isBlank() && type.isBlank()) return@mapNotNull null
+            ServerAutomation(
+                id = o.str("id"),
+                name = name,
+                type = type,
+                enabled = when {
+                    o.containsKey("enabled") -> o.bool("enabled")
+                    o.containsKey("on") -> o.bool("on")
+                    o.containsKey("active") -> o.bool("active")
+                    else -> true
+                },
+                schedule = o.str("schedule").ifBlank { o.str("time") }
+                    .ifBlank { o.str("hour") }.ifBlank { o.str("cron") },
+                description = o.str("description").ifBlank { o.str("detail") },
+                lastRun = o.str("last_run").ifBlank { o.str("lastRun") },
+                nextRun = o.str("next_run").ifBlank { o.str("nextRun") }
+            )
+        }
+
+    // Polska nazwa znanego typu reguły/polecenia automatyzacji.
+    fun automationTypeLabel(type: String): String = when (classifyCommand(type)) {
+        CommandKind.MORNING_BRIEFING -> "Poranny briefing"
+        CommandKind.BACKUP_REMINDER -> "Wieczorne przypomnienie o kopii ustawień"
+        CommandKind.SERVER_ALERT -> "Alert serwera/buildu"
+        CommandKind.BACKUP_SETTINGS -> "Prośba o kopię ustawień"
+        CommandKind.CHECK_UPDATE -> "Sprawdzenie aktualizacji"
+        CommandKind.NOTIFY -> "Powiadomienie z panelu"
+        CommandKind.STATUS -> "Status telefonu"
+        CommandKind.UNKNOWN -> type
+    }
+
     // Polecenia z pełnej odpowiedzi heartbeat (albo samej listy).
     fun parseCommandsJson(json: String): List<ServerCommand> {
         val root = JsonMini.parse(json) ?: return emptyList()
@@ -351,6 +408,7 @@ object ServerLinkLogic {
             events = events,
             latestEventId = root.str("latest_event_id"),
             commands = parseCommands(root.arr("commands")),
+            automations = parseAutomations(root.arr("automations")),
             sync = root.obj("sync")?.let { parseSyncMeta(it) },
             pollIntervalSeconds = root.longOrNull("poll_interval_seconds") ?: 900L,
             notificationsNote = root.str("notifications_note")
@@ -365,19 +423,68 @@ object ServerLinkLogic {
 
     // ---------- polecenia z panelu ----------
 
-    enum class CommandKind { NOTIFY, CHECK_UPDATE, BACKUP_SETTINGS, STATUS, UNKNOWN }
+    enum class CommandKind {
+        NOTIFY, CHECK_UPDATE, BACKUP_SETTINGS, STATUS,
+        MORNING_BRIEFING, BACKUP_REMINDER, SERVER_ALERT, UNKNOWN
+    }
 
-    fun classifyCommand(type: String): CommandKind = when (type.trim().lowercase()) {
-        "notify" -> CommandKind.NOTIFY
-        "check_update" -> CommandKind.CHECK_UPDATE
-        "backup_settings" -> CommandKind.BACKUP_SETTINGS
-        "status" -> CommandKind.STATUS
-        else -> CommandKind.UNKNOWN
+    // Typy poleceń z panelu Stark Control. Automatyzacje Jarvisa mają
+    // kanoniczne nazwy morning_briefing / evening_backup_reminder /
+    // server_alert; przyjmujemy też aliasy, myślniki i prefiks
+    // "automation_", żeby serwer i telefon nie musiały zgadywać się co do
+    // jednej pisowni. Nieznany typ nadal jest UNKNOWN (ack failed).
+    fun classifyCommand(type: String): CommandKind {
+        val normalized = type.trim().lowercase()
+            .replace('-', '_').replace(' ', '_')
+            .removePrefix("automation_")
+        return when (normalized) {
+            "notify" -> CommandKind.NOTIFY
+            "check_update" -> CommandKind.CHECK_UPDATE
+            "backup_settings" -> CommandKind.BACKUP_SETTINGS
+            "status" -> CommandKind.STATUS
+            "morning_briefing", "briefing", "daily_briefing", "poranny_briefing" ->
+                CommandKind.MORNING_BRIEFING
+            "evening_backup_reminder", "backup_reminder",
+            "settings_backup_reminder", "przypomnienie_kopii" ->
+                CommandKind.BACKUP_REMINDER
+            "server_alert", "build_alert", "automation_alert", "alert",
+            "build_failed_alert" -> CommandKind.SERVER_ALERT
+            else -> CommandKind.UNKNOWN
+        }
+    }
+
+    // Silnik reguł Stark Control wysyła akcje jako polecenia "notify"
+    // z gotową treścią (np. "Jarvis, poranny briefing: ..."). Rozpoznajemy
+    // je po treści, żeby powiadomienie HUD miało właściwy tytuł i otwierało
+    // właściwy panel, a przełącznik powiadomień z serwera je wstrzymywał.
+    // Ręczna wiadomość z panelu (bez prefiksu automatyzacji) działa jak dotąd.
+    fun isAutomationNotify(message: String): Boolean {
+        val text = message.trim().lowercase()
+        return text.startsWith("jarvis:") || text.startsWith("jarvis,") ||
+            text.startsWith("[test] jarvis")
+    }
+
+    // Tytuł powiadomienia i panel po kliknięciu dla polecenia "notify".
+    fun notifyPresentation(message: String): Pair<String, String> {
+        val text = message.lowercase()
+        return when {
+            "poranny briefing" in text -> "Poranny briefing Jarvisa" to "automations"
+            "przypomnienie o kopii" in text ->
+                "Kopia ustawień — przypomnienie Jarvisa" to "server"
+            "alert serwera" in text -> "Alert serwera Stark" to "server"
+            "build stark hud padł" in text -> "Build na serwerze padł" to "server"
+            "nowy stark hud" in text -> "Nowy build Stark HUD" to "server"
+            "niska bateria" in text || "bateria telefonu" in text ->
+                "Niska bateria — Jarvis" to "automations"
+            else -> "Wiadomość z panelu Stark Control" to "server"
+        }
     }
 
     // ---------- decyzje o powiadomieniach (bez duplikatów) ----------
 
-    enum class NoticeKind { NEW_BUILD, BUILD_FAILED, SERVER_OFFLINE, SERVER_BACK, DISK_ALERT }
+    enum class NoticeKind {
+        NEW_BUILD, BUILD_FAILED, SERVER_OFFLINE, SERVER_BACK, DISK_ALERT, SERVER_ALERT
+    }
 
     class Notice(val kind: NoticeKind, val title: String, val body: String)
 
@@ -388,7 +495,12 @@ object ServerLinkLogic {
         val serverOnline: Boolean? = null,
         val notifiedBuild: Int = 0,
         val failedBuildKey: String = "",
-        val diskAlertActive: Boolean = false
+        val diskAlertActive: Boolean = false,
+        // Klucze aktywnych alertów serwera (poziom warning i wyżej, poza
+        // dyskiem obsługiwanym osobno), połączone znakiem \u001F. Nowy klucz
+        // = jedno powiadomienie; zniknięcie alertu kasuje klucz, więc jego
+        // powrót powiadomi ponownie.
+        val alertKeys: String = ""
     )
 
     class NoticeSnapshot(
@@ -408,6 +520,7 @@ object ServerLinkLogic {
         var notifiedBuild = state.notifiedBuild
         var failedKey = state.failedBuildKey
         var diskActive = state.diskAlertActive
+        var alertKeys = state.alertKeys
 
         if (!snap.online) {
             if (online == true) {
@@ -420,7 +533,7 @@ object ServerLinkLogic {
                 )
             }
             online = false
-            return notices to NoticeState(online, notifiedBuild, failedKey, diskActive)
+            return notices to NoticeState(online, notifiedBuild, failedKey, diskActive, alertKeys)
         }
 
         if (online == false) {
@@ -478,7 +591,35 @@ object ServerLinkLogic {
             diskActive = false
         }
 
-        return notices to NoticeState(online, notifiedBuild, failedKey, diskActive)
+        // Pozostałe alerty serwera/buildów (warning i wyżej, poza dyskiem):
+        // jedno powiadomienie HUD na nowy zestaw alertów, bez duplikatów
+        // przy kolejnych heartbeat z tym samym alertem.
+        val serverAlerts = snap.alerts.filter { alert ->
+            alert.level.lowercase() in setOf("warning", "warn", "error", "critical") &&
+                !alert.code.lowercase().contains("disk") &&
+                !alert.messagePl.lowercase().contains("dysk")
+        }
+        val currentKeys = serverAlerts
+            .map { "${it.level.lowercase()}|${it.code}|${it.messagePl}" }
+            .distinct()
+        val knownKeys = alertKeys.split("\u001F").filter { it.isNotBlank() }.toSet()
+        val newAlerts = serverAlerts.filter {
+            "${it.level.lowercase()}|${it.code}|${it.messagePl}" !in knownKeys
+        }
+        if (newAlerts.isNotEmpty()) {
+            notices.add(
+                Notice(
+                    NoticeKind.SERVER_ALERT,
+                    "Alert serwera Stark",
+                    newAlerts.joinToString("; ") {
+                        it.messagePl.ifBlank { it.code.ifBlank { "Alert serwera" } }
+                    } + ", sir. Szczegóły w Centrum serwera."
+                )
+            )
+        }
+        alertKeys = currentKeys.joinToString("\u001F")
+
+        return notices to NoticeState(online, notifiedBuild, failedKey, diskActive, alertKeys)
     }
 
     // ---------- formatowanie (UI i odpowiedzi Jarvisa) ----------

@@ -120,6 +120,7 @@ class MainActivity : Activity(), HudView.Listener {
     private lateinit var findPhonePanel: FindPhonePanel
     private lateinit var tylkoStarkPanel: TylkoStarkPanel
     private lateinit var serverPanel: ServerPanel
+    private lateinit var automationPanel: AutomationPanel
     private var pendingServerFilePick: ((android.net.Uri?) -> Unit)? = null
     lateinit var widgetHost: AppWidgetHost
     var pendingWidgetId: Int = -1
@@ -170,6 +171,9 @@ class MainActivity : Activity(), HudView.Listener {
                 }
             }
             lastBatteryLvl = lvl
+            // Automatyzacje Jarvisa: tylko propozycja trybu oszczędnego
+            // (powiadomienie), bez zmiany ustawień telefonu.
+            JarvisAutomations.checkBattery(this@MainActivity, lvl, nowCharging)
             updateWake()
         }
     }
@@ -357,6 +361,7 @@ class MainActivity : Activity(), HudView.Listener {
         findPhonePanel = FindPhonePanel(this, findViewById(R.id.findPhoneHost))
         tylkoStarkPanel = TylkoStarkPanel(this, findViewById(R.id.tylkoStarkHost))
         serverPanel = ServerPanel(this, findViewById(R.id.serverHost))
+        automationPanel = AutomationPanel(this, findViewById(R.id.automationsHost))
         widgetHost = AppWidgetHost(this, 7319)
         options = Options(this, findViewById(R.id.optionsHost))
         voice = Voice(this, prefs)
@@ -490,9 +495,13 @@ class MainActivity : Activity(), HudView.Listener {
         if (::dayPanel.isInitialized && dayPanel.isShown) dayPanel.refresh()
         if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.refresh()
         if (::serverPanel.isInitialized && serverPanel.isShown) serverPanel.refresh()
+        if (::automationPanel.isInitialized && automationPanel.isShown) automationPanel.refresh()
         // Połączenie z serwerem: okresowe sprawdzanie przy otwarciu aplikacji
         // (tylko po dobrowolnym sparowaniu; alarm co ok. 15 min ustawia ServerPoll).
         ServerLink.maybePollOnOpen(this)
+        // Automatyzacje Jarvisa: alarmy reguł telefonu wracają po restarcie
+        // telefonu przy pierwszym otwarciu HUD; tu też łapiemy niską baterię.
+        JarvisAutomations.checkOnOpen(this)
         maybeAutoBackup()
         showPendingScreenPreviewIfAny()
         handler.post(statsTick)
@@ -717,7 +726,8 @@ class MainActivity : Activity(), HudView.Listener {
             (::tvPanel.isInitialized && tvPanel.isShown) ||
             (::findPhonePanel.isInitialized && findPhonePanel.isShown) ||
             (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown) ||
-            (::serverPanel.isInitialized && serverPanel.isShown)
+            (::serverPanel.isInitialized && serverPanel.isShown) ||
+            (::automationPanel.isInitialized && automationPanel.isShown)
         hud.animationPaused = panelOpen || !resumed
     }
 
@@ -738,6 +748,7 @@ class MainActivity : Activity(), HudView.Listener {
         if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.hide()
         if (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown) tylkoStarkPanel.hide()
         if (::serverPanel.isInitialized && serverPanel.isShown) serverPanel.hide()
+        if (::automationPanel.isInitialized && automationPanel.isShown) automationPanel.hide()
         onPanelVisibilityChanged()
     }
 
@@ -763,6 +774,7 @@ class MainActivity : Activity(), HudView.Listener {
                 "findphone" -> findPhonePanel.show()
                 "tylkostark" -> tylkoStarkPanel.show()
                 "server" -> openServerPanel()
+                "automations" -> openAutomationsPanel()
             }
         }, 120L)
     }
@@ -793,6 +805,7 @@ class MainActivity : Activity(), HudView.Listener {
         if (prefs.biometricLock) authenticateSensitive("Centrum serwera") { serverPanel.show() }
         else serverPanel.show()
     }
+    fun openAutomationsPanel() = automationPanel.show()
 
     // Systemowy picker pliku do wysyłki na serwer (SAF, bez nowych uprawnień).
     fun pickServerFile(callback: (android.net.Uri?) -> Unit) {
@@ -1630,8 +1643,13 @@ class MainActivity : Activity(), HudView.Listener {
             return
         }
         when {
-            low == "automatyzacje" || low == "reguły" || low == "reguly" -> {
+            low == "automatyzacje" || low == "automatyzacje jarvisa" ||
+                low == "reguły" || low == "reguly" -> {
                 showAutomations()
+                return
+            }
+            low == "test automatyzacji" || low == "przetestuj automatyzacje" -> {
+                testAutomationNotification()
                 return
             }
             (first == "ogłoś" || first == "oglos") && rest.isNotEmpty() -> {
@@ -1756,7 +1774,7 @@ class MainActivity : Activity(), HudView.Listener {
                     "zadaj pytanie pełnym zdaniem (AI), zapamiętaj <fakt>, co pamiętasz, nowa rozmowa, pobierz ai, " +
                     "przypomnij mi o 18 <co>, przypomnij za 20 min <co>, dodaj na jutro o 15 <co>, " +
                     "zanotuj <treść>, notatki, skaner, protokół dobranoc / dzień dobry / impreza / skupienie, " +
-                    "automatyzacje, codziennie o 23:00 <komenda>, kiedy podłączę słuchawki <komenda>, nasłuch, raport, " +
+                    "automatyzacje (Automatyzacje Jarvisa), test automatyzacji, codziennie o 23:00 <komenda>, kiedy podłączę słuchawki <komenda>, nasłuch, raport, " +
                     "diagnostyka (stan zbroi), tłumacz (tryb dyplomaty), hełm (widok AR z kamery i „co to?”), warsztat (hologramy 3D sterowane dłonią), wiadomości (terminal łączności SMS), powiadomienia, przeczytaj powiadomienia, pasek starka włącz/wyłącz, agent <zadanie w innej aplikacji>, co mówiłem o <temat>, dziennik, co nowego, " +
                     "zadzwoń do <imię>, napisz do <imię>, kalendarz, pogoda jutro, opcje, motyw, zmień głos, tapeta, " +
                     "tylko stark, tylko stark włącz/wyłącz, pełny hud włącz/wyłącz, gesty krawędziowe, tarcza, test tarczy, uprawnienia, protokoły, nowy protokół, " +
@@ -2794,7 +2812,8 @@ class MainActivity : Activity(), HudView.Listener {
 
     // ---------- v10: automations, history, wake word, proactive ----------
 
-    fun activeRules(): Int = rules.count { it.enabled }
+    fun activeRules(): Int =
+        rules.count { it.enabled } + JarvisAutomations.activeLocalCount(this)
 
     private fun checkWhatsNew() {
         if (isFinishing || !prefs.onboarded) return
@@ -3317,17 +3336,103 @@ class MainActivity : Activity(), HudView.Listener {
             .show()
     }
 
-    fun showAutomations() {
-        val items = rules.map { (if (it.enabled) "●  " else "○  ") + Auto.describe(it) }.toTypedArray()
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Automatyzacje (● aktywna)")
-            .setItems(items) { _, which -> ruleMenu(which) }
-            .setPositiveButton("Dodaj regułę") { _, _ -> addRuleWizard() }
-            .setNegativeButton("Zamknij", null)
-            .show()
+    // Ekran Automatyzacje Jarvisa (reguły telefonu, serwera i głosowe).
+    fun showAutomations() = openAutomationsPanel()
+
+    fun automationRules(): List<Rule> = rules.toList()
+
+    fun automationRuleMenu(index: Int, after: () -> Unit) = ruleMenu(index, after)
+
+    fun addAutomationRuleWizard(after: () -> Unit) = addRuleWizard(after)
+
+    fun askTextPublic(title: String, preset: String, done: (String) -> Unit) =
+        askText(title, preset, done)
+
+    // Akcje testowe Automatyzacji Jarvisa: prawdziwe powiadomienie HUD
+    // z treścią oznaczoną jako TEST; nic nie jest wysyłane na serwer.
+    fun testMorningBriefing() {
+        val body = AutomationLogic.briefingText(
+            batteryPercent = hud.battery,
+            charging = hud.charging,
+            weather = if (hud.weatherTemp != "--")
+                "${prefs.city}: ${hud.weatherTemp}, ${hud.weatherDesc}." else "",
+            nextEvent = hud.nextEvent,
+            openTasks = MegaLogic.decodeTasks(prefs.tasks).count { !it.done },
+            serverSummary = if (ServerLink.isPaired(this)) ServerLink.lastSummary(this) else "",
+            test = true
+        )
+        JarvisAutomations.notify(
+            this, "TEST · Poranny briefing Jarvisa", body,
+            JarvisAutomations.NOTIF_TEST, panel = "automations"
+        )
+        say(body, true)
     }
 
-    private fun ruleMenu(index: Int) {
+    fun testEveningBackupReminder() {
+        val body = JarvisAutomations.backupReminderBody(this, test = true)
+        JarvisAutomations.notify(
+            this, "TEST · Kopia ustawień", body,
+            JarvisAutomations.NOTIF_TEST, panel = "server"
+        )
+        say(body, true)
+    }
+
+    fun testLowBatteryProposal() {
+        val body = AutomationLogic.lowBatteryText(
+            hud.battery, prefs.autoLowBatteryThreshold, test = true
+        )
+        JarvisAutomations.notify(
+            this, "TEST · Propozycja oszczędzania baterii", body,
+            JarvisAutomations.NOTIF_TEST, panel = "automations", batteryAction = true
+        )
+        say(body, true)
+    }
+
+    fun testAutomationNotification() {
+        say(JarvisAutomations.fireTestNotification(this), true)
+    }
+
+    // Systemowe ustawienia baterii — tryb oszczędny włącza tam użytkownik;
+    // aplikacja sama niczego nie zmienia.
+    fun openBatterySettings() {
+        val intents = listOf(
+            JarvisAutomations.batterySettingsIntent(),
+            Intent("android.intent.action.POWER_USAGE_SUMMARY"),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                say("Otwieram ustawienia baterii, sir. Tryb oszczędny włączysz tam samodzielnie.", true)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        say("Nie udało się otworzyć ustawień baterii, sir. Znajdziesz je w Ustawieniach telefonu, w sekcji Bateria.", true)
+    }
+
+    // Odświeżenie listy reguł z serwera (heartbeat w tle) dla ekranu
+    // Automatyzacje Jarvisa; wynik wraca na wątek UI.
+    fun refreshServerAutomations(done: (String) -> Unit) {
+        if (!ServerLink.isPaired(this)) {
+            done("Telefon nie jest sparowany z serwerem, sir.")
+            return
+        }
+        Thread {
+            val message = try {
+                val hb = ServerLink.heartbeat(this)
+                if (hb.automations.isEmpty())
+                    "Serwer nie przysłał listy reguł automatyzacji, sir. Działają reguły telefonu."
+                else
+                    "Na serwerze jest ${hb.automations.size} reguł automatyzacji, sir."
+            } catch (e: Exception) {
+                "Nie udało się połączyć z serwerem, sir: ${e.message?.take(160) ?: "brak połączenia"}"
+            }
+            runOnUiThread { done(message) }
+        }.start()
+    }
+
+    private fun ruleMenu(index: Int, after: () -> Unit = {}) {
         val r = rules.getOrNull(index) ?: return
         val opts = arrayOf(if (r.enabled) "Wyłącz" else "Włącz", "Uruchom teraz (test)", "Usuń")
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -3346,12 +3451,12 @@ class MainActivity : Activity(), HudView.Listener {
                         say("Reguła usunięta.")
                     }
                 }
-                handler.postDelayed({ showAutomations() }, 300)
+                handler.postDelayed({ after() }, 300)
             }
             .show()
     }
 
-    private fun addRuleWizard() {
+    private fun addRuleWizard(after: () -> Unit = {}) {
         val names = Auto.TRIGGERS.map { it.second }.toTypedArray()
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Kiedy?")
@@ -3360,25 +3465,28 @@ class MainActivity : Activity(), HudView.Listener {
                 when (trig) {
                     Auto.TIME -> askText("O której? (np. 23:00)", "23:00") { v ->
                         val t = Auto.normTime(v)
-                        if (t == null) say("Nieprawidłowa godzina, sir.") else askAction(trig, t)
+                        if (t == null) say("Nieprawidłowa godzina, sir.") else askAction(trig, t, after)
                     }
                     Auto.BATTERY -> askText("Przy ilu procentach?", "20") { v ->
                         val n = v.filter { it.isDigit() }.toIntOrNull()
-                        if (n == null || n !in 1..99) say("Podaj liczbę od 1 do 99, sir.") else askAction(trig, n.toString())
+                        if (n == null || n !in 1..99) say("Podaj liczbę od 1 do 99, sir.") else askAction(trig, n.toString(), after)
                     }
-                    else -> askAction(trig, "")
+                    else -> askAction(trig, "", after)
                 }
             }
             .setNegativeButton("Anuluj", null)
             .show()
     }
 
-    private fun askAction(trigger: String, value: String) {
+    private fun askAction(trigger: String, value: String, after: () -> Unit = {}) {
         askText(
             "Co mam zrobić? Wpisz komendę, np.: graj · protokół dobranoc · tryb nocny on · latarka off · ogłoś Witaj w domu, sir",
             ""
         ) { a ->
-            if (a.isNotBlank()) addRule(Rule(System.currentTimeMillis(), trigger, value, a.trim(), true), false)
+            if (a.isNotBlank()) {
+                addRule(Rule(System.currentTimeMillis(), trigger, value, a.trim(), true), false)
+                after()
+            }
         }
     }
 
