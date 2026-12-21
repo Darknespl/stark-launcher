@@ -214,6 +214,10 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
             hide()
             a.openAutomationsPanel()
         }
+        row("Diagnostyka / profesjonalizacja", "OTWÓRZ ›") {
+            hide()
+            a.openDiagnosticsPanel()
+        }
 
         section("SYSTEM")
         row("Bezpieczeństwo i diagnostyka", "OTWÓRZ ›") {
@@ -245,6 +249,10 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         row("Raport z warsztatu (co nowego)", "›") {
             hide()
             Workshop.showChanges(a)
+        }
+        row("Diagnostyka / profesjonalizacja", "OTWÓRZ ›") {
+            hide()
+            a.openDiagnosticsPanel()
         }
         row("Stan zbroi (diagnostyka)", "›") {
             hide()

@@ -179,13 +179,37 @@ akcje wywołują komendy „zbuduj aktualizację” i „backup serwera” (samo
 „backup”/„kopia” nadal oznacza kopię ustawień telefonu). Komendy „sprawdź
 serwer” i „ostatni build” odpowiadają danymi z serwera.
 
-Sprawdzanie jest okresowe — co ok. 15 minut i przy otwarciu aplikacji —
-a nie push, więc polecenia z panelu (powiadomienie, sprawdzenie
-aktualizacji, status, prośba o kopię ustawień) docierają przy najbliższym
-sprawdzeniu. Powiadomienia Androida z kanału „Serwer Stark” informują m.in.
+Po sparowaniu polecenia z panelu (powiadomienie, sprawdzenie aktualizacji,
+status, prośba o kopię ustawień) docierają **szybkim kanałem
+(long-polling), nie push FCM**: telefon trzyma połączenie
+`GET /api/device/commands/wait?timeout=25` i dostaje polecenie od razu,
+gdy aplikacja działa. Kanał pauzuje przy braku sieci, niskiej baterii
+i trybie oszczędnym, a po błędzie wraca z backoff 5–60 s. Fallback bez
+zmian: sprawdzanie co ok. 15 minut i przy otwarciu aplikacji oraz Centrum
+serwera; po restarcie telefonu wszystko wraca po pierwszym otwarciu
+Stark HUD. Starszy serwer bez endpointu kanału zostaje przy samym
+fallbacku okresowym. Polecenia z kanału i z heartbeat idą tą samą
+ścieżką, z potwierdzeniem (ack) i deduplikacją po id.
+
+Telefon ma **stabilny ID instalacji**: losowy UUID generowany raz przez
+aplikację i trzymany poza kopią ustawień, wysyłany jako `install_id`
+przy parowaniu i heartbeat. Serwer trzyma tylko jego hash, więc ponowne
+parowanie tego samego telefonu nie tworzy duplikatu urządzenia. To nie
+jest IMEI ani numer seryjny; nowy ID powstaje dopiero po wyczyszczeniu
+danych aplikacji albo reinstalacji.
+
+Ekran **DIAGNOSTYKA / PROFESJONALIZACJA** otwierasz z **Centrum serwera**,
+z **Ustawień → Diagnostyka / profesjonalizacja** albo komendą
+„diagnostyka”. Pokazuje wersję HUD/build, sparowanie, ostatni heartbeat,
+stan szybkiego kanału, kolejkę i błędy poleceń, baterię oraz lokalny
+dziennik awarii (maks. 10 wpisów z 30 dni, tylko na telefonie).
+Raport diagnostyki udostępnisz albo zapiszesz do Pobranych — bez
+tokenów, haseł, kodów parowania i pełnego ID instalacji. Komenda
+„stan zbroi” nadal pokazuje dotychczasową diagnostykę.
+
+Powiadomienia Androida z kanału „Serwer Stark” informują m.in.
 o nowym i padniętym buildzie, niedostępności i powrocie serwera oraz małym
-miejscu na dysku; po restarcie telefonu okresowe sprawdzanie wraca po
-pierwszym otwarciu Stark HUD.
+miejscu na dysku.
 
 Kanał aktualizacji (stable/beta) wybierasz w Centrum serwera; domyślnie
 jest stable jak dotąd. Kanał beta pobiera manifest beta z serwera i przy
@@ -236,8 +260,9 @@ Po sparowaniu powiadomienia z serwera są domyślnie włączone (przełącznik
 w Centrum serwera i na ekranie automatyzacji): nowy i padnięty build,
 niedostępność i powrót serwera, mało dysku oraz alerty serwera/buildów
 jako powiadomienia HUD, bez duplikatów przy kolejnych sprawdzeniach.
-Polecenia automatyzacji z panelu Stark Control docierają przy okresowym
-sprawdzeniu co ok. 15 minut (to nie jest push). Silnik reguł serwera
+Polecenia automatyzacji z panelu Stark Control docierają szybkim kanałem
+(long-polling, nie push FCM) po sparowaniu, a w fallbacku przy okresowym
+sprawdzeniu co ok. 15 minut. Silnik reguł serwera
 wysyła je jako powiadomienia `notify` z gotową treścią (poranny briefing,
 wieczorne przypomnienie o kopii, alerty i buildy) — telefon rozpoznaje je
 i pokazuje z właściwym tytułem oraz panelem po kliknięciu, a przełącznik

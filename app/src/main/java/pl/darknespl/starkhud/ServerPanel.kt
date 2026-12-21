@@ -10,9 +10,10 @@ import android.widget.LinearLayout
 
 // CENTRUM SERWERA: parowanie z Stark Control, monitoring VPS, buildy,
 // pliki, zaszyfrowana kopia ustawień, kanał aktualizacji i dziennik.
-// Styl i chrome jak pozostałe panele (HudPanel). Sprawdzanie jest okresowe
-// (co ok. 15 min i przy otwarciu aplikacji) — to nie jest push i panel
-// mówi to wprost.
+// Styl i chrome jak pozostałe panele (HudPanel). Polecenia docierają
+// szybkim kanałem (long-polling, nie push FCM) po sparowaniu, a fallback
+// okresowy (co ok. 15 min i przy otwarciu aplikacji) działa jak dotąd —
+// panel mówi to wprost.
 class ServerPanel(a: MainActivity, host: FrameLayout) :
     HudPanel(a, host, "CENTRUM SERWERA", "J.A.R.V.I.S.  //  STARK CONTROL · TWÓJ VPS") {
 
@@ -23,6 +24,8 @@ class ServerPanel(a: MainActivity, host: FrameLayout) :
     private var pairingCode = ""
 
     override fun onShow() {
+        // Otwarcie Centrum serwera budzi szybki kanał i robi heartbeat.
+        ServerFastChannel.start(a)
         if (ServerLink.isPaired(a)) refreshFromServer()
     }
 
@@ -139,10 +142,23 @@ class ServerPanel(a: MainActivity, host: FrameLayout) :
         }
         hb?.notificationsNote?.takeIf { it.isNotBlank() }?.let { info(it) }
         info(
-            "Sprawdzanie okresowe co ok. 15 min i przy otwarciu aplikacji — to nie jest push. " +
-                "Polecenia z panelu i powiadomienia docierają przy najbliższym sprawdzeniu; " +
-                "po restarcie telefonu okresowe sprawdzanie wraca po pierwszym otwarciu Stark HUD."
+            "Szybki kanał (long-polling), nie push FCM: po sparowaniu polecenia " +
+                "z panelu docierają od razu, gdy aplikacja działa (pauza przy braku " +
+                "sieci, niskiej baterii i trybie oszczędnym). Fallback bez zmian: " +
+                "sprawdzanie co ok. 15 min i przy otwarciu aplikacji oraz Centrum " +
+                "serwera; po restarcie telefonu wszystko wraca po pierwszym " +
+                "otwarciu Stark HUD."
         )
+        row("Diagnostyka / profesjonalizacja", "OTWÓRZ ›") {
+            hide()
+            a.openDiagnosticsPanel()
+        }
+        if (paired) {
+            row("Szybki kanał poleceń", ServerFastChannel.statusLabel(a)) {
+                hide()
+                a.openDiagnosticsPanel()
+            }
+        }
         if (paired) {
             row("Odśwież teraz", "HEARTBEAT ›") { refreshFromServer() }
             row(
@@ -198,7 +214,7 @@ class ServerPanel(a: MainActivity, host: FrameLayout) :
                     "Sparowano z serwerem Stark Control, sir. Powiadomienia okresowe są włączone."
                 }
             }
-            info("Telefon wyśle tylko nazwę i model urządzenia, wersję Stark HUD, poziom baterii i status aktualizacji. Bez IMEI, numerów seryjnych i lokalizacji.")
+            info("Telefon wyśle tylko nazwę i model urządzenia, wersję Stark HUD, poziom baterii, status aktualizacji i losowy ID instalacji (UUID generowany przez aplikację, serwer trzyma tylko jego hash — ponowne parowanie nie tworzy duplikatu). Bez IMEI, numerów seryjnych i lokalizacji.")
             channelSection()
             return
         }
@@ -213,6 +229,11 @@ class ServerPanel(a: MainActivity, host: FrameLayout) :
 
         section("URZĄDZENIE")
         info("Id urządzenia: ${ServerLink.deviceId(a).take(24)} · ${ServerLink.deviceName()} · ${ServerLink.hudVersion(a)}")
+        info("ID instalacji (skrót): ${InstallId.shortLabel(a)} · ostatni heartbeat: " +
+            if (ServerLink.lastHeartbeatOkAt(a) > 0) {
+                java.text.SimpleDateFormat("d.MM HH:mm", java.util.Locale("pl", "PL"))
+                    .format(java.util.Date(ServerLink.lastHeartbeatOkAt(a)))
+            } else "—")
         row("Odłącz urządzenie", "USUŃ TOKEN ›") {
             confirm(
                 "Odłączyć urządzenie?",

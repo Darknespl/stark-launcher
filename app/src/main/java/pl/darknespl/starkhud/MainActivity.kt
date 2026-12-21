@@ -46,7 +46,6 @@ import android.widget.FrameLayout
 import android.graphics.PorterDuff
 import android.graphics.drawable.GradientDrawable
 import android.widget.ImageView
-import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -121,6 +120,7 @@ class MainActivity : Activity(), HudView.Listener {
     private lateinit var tylkoStarkPanel: TylkoStarkPanel
     private lateinit var serverPanel: ServerPanel
     private lateinit var automationPanel: AutomationPanel
+    private lateinit var diagnosticsPanel: DiagnosticsPanel
     private var pendingServerFilePick: ((android.net.Uri?) -> Unit)? = null
     lateinit var widgetHost: AppWidgetHost
     var pendingWidgetId: Int = -1
@@ -362,6 +362,7 @@ class MainActivity : Activity(), HudView.Listener {
         tylkoStarkPanel = TylkoStarkPanel(this, findViewById(R.id.tylkoStarkHost))
         serverPanel = ServerPanel(this, findViewById(R.id.serverHost))
         automationPanel = AutomationPanel(this, findViewById(R.id.automationsHost))
+        diagnosticsPanel = DiagnosticsPanel(this, findViewById(R.id.diagnosticsHost))
         widgetHost = AppWidgetHost(this, 7319)
         options = Options(this, findViewById(R.id.optionsHost))
         voice = Voice(this, prefs)
@@ -496,6 +497,7 @@ class MainActivity : Activity(), HudView.Listener {
         if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.refresh()
         if (::serverPanel.isInitialized && serverPanel.isShown) serverPanel.refresh()
         if (::automationPanel.isInitialized && automationPanel.isShown) automationPanel.refresh()
+        if (::diagnosticsPanel.isInitialized && diagnosticsPanel.isShown) diagnosticsPanel.refresh()
         // Połączenie z serwerem: okresowe sprawdzanie przy otwarciu aplikacji
         // (tylko po dobrowolnym sparowaniu; alarm co ok. 15 min ustawia ServerPoll).
         ServerLink.maybePollOnOpen(this)
@@ -775,6 +777,7 @@ class MainActivity : Activity(), HudView.Listener {
                 "tylkostark" -> tylkoStarkPanel.show()
                 "server" -> openServerPanel()
                 "automations" -> openAutomationsPanel()
+                "diagnostics" -> openDiagnosticsPanel()
             }
         }, 120L)
     }
@@ -806,6 +809,7 @@ class MainActivity : Activity(), HudView.Listener {
         else serverPanel.show()
     }
     fun openAutomationsPanel() = automationPanel.show()
+    fun openDiagnosticsPanel() = diagnosticsPanel.show()
 
     // Systemowy picker pliku do wysyłki na serwer (SAF, bez nowych uprawnień).
     fun pickServerFile(callback: (android.net.Uri?) -> Unit) {
@@ -1678,7 +1682,14 @@ class MainActivity : Activity(), HudView.Listener {
                 Workshop.showChanges(this)
                 return
             }
-            low == "diagnostyka" || low.startsWith("stan zbroi") || low.startsWith("raport zbroi") || low == "status" -> {
+            low == "diagnostyka" || low == "diagnostyka profesjonalizacja" ||
+                low == "profesjonalizacja" || low.startsWith("otwórz diagnostyk") ||
+                low.startsWith("otworz diagnostyk") -> {
+                openDiagnosticsPanel()
+                say("Diagnostyka i profesjonalizacja, sir: sparowanie, szybki kanał poleceń, dziennik awarii i raport bez sekretów.", voice)
+                return
+            }
+            low.startsWith("stan zbroi") || low.startsWith("raport zbroi") || low == "status" -> {
                 showDiagnostics()
                 return
             }
@@ -2209,17 +2220,11 @@ class MainActivity : Activity(), HudView.Listener {
     fun hasPerm(p: String): Boolean = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     private fun installCrashHandler() {
-        val prev = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { th, ex ->
-            try {
-                getSharedPreferences("stark", Context.MODE_PRIVATE).edit()
-                    .putString("crash", Log.getStackTraceString(ex).take(2500))
-                    .putLong("lastCrashAt", System.currentTimeMillis())
-                    .commit()
-            } catch (_: Exception) {
-            }
-            prev?.uncaughtException(th, ex)
-        }
+        // Lokalny dziennik awarii (retencja, redakcja, podgląd w
+        // Diagnostyce); zachowanie przy awarii bez zmian: po zapisie
+        // działa poprzedni handler systemu, a pojedynczy ślad dla
+        // dialogu po awarii zapisuje CrashJournal jak dotąd.
+        CrashJournal.install(this)
     }
 
     private fun checkCrashReport() {
