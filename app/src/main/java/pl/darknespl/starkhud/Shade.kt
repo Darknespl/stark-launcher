@@ -273,6 +273,21 @@ class Shade(private val a: MainActivity, private val host: FrameLayout) {
         }
         root.addView(row15)
 
+        val row16 = row()
+        tile(row16, "CENTRUM\nSERWERA") {
+            hide()
+            a.openServerPanel()
+        }
+        tile(row16, "SPRAWDŹ\nSERWER") {
+            hide()
+            a.checkServerPublic()
+        }
+        tile(row16, "ZBUDUJ\nAKTUALIZACJĘ") {
+            hide()
+            a.buildServerUpdatePublic()
+        }
+        root.addView(row16)
+
         root.addView(Holo.label(a, "JASNOŚĆ", 11f, Holo.SOFT).apply {
             letterSpacing = 0.15f
             setPadding(a.dp(4), a.dp(16), 0, 0)

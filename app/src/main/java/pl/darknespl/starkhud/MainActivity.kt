@@ -86,6 +86,7 @@ class MainActivity : Activity(), HudView.Listener {
         const val REQ_WIDGET_BIND = 731
         const val REQ_WIDGET_CONFIGURE = 732
         const val REQ_FIND_PHONE_MIC = 733
+        const val REQ_SERVER_FILE = 734
         val OPEN_WORDS = setOf("open", "otwórz", "otworz", "uruchom", "odpal", "włącz", "wlacz", "run", "pokaż", "pokaz", "start")
         val DEFAULT_FAVS = listOf(
             "com.samsung.android.dialer", "com.google.android.dialer",
@@ -118,6 +119,8 @@ class MainActivity : Activity(), HudView.Listener {
     private lateinit var tvPanel: TvPanel
     private lateinit var findPhonePanel: FindPhonePanel
     private lateinit var tylkoStarkPanel: TylkoStarkPanel
+    private lateinit var serverPanel: ServerPanel
+    private var pendingServerFilePick: ((android.net.Uri?) -> Unit)? = null
     lateinit var widgetHost: AppWidgetHost
     var pendingWidgetId: Int = -1
     private lateinit var suggestScroll: HorizontalScrollView
@@ -353,6 +356,7 @@ class MainActivity : Activity(), HudView.Listener {
         tvPanel = TvPanel(this, findViewById(R.id.tvHost))
         findPhonePanel = FindPhonePanel(this, findViewById(R.id.findPhoneHost))
         tylkoStarkPanel = TylkoStarkPanel(this, findViewById(R.id.tylkoStarkHost))
+        serverPanel = ServerPanel(this, findViewById(R.id.serverHost))
         widgetHost = AppWidgetHost(this, 7319)
         options = Options(this, findViewById(R.id.optionsHost))
         voice = Voice(this, prefs)
@@ -485,6 +489,10 @@ class MainActivity : Activity(), HudView.Listener {
         if (::shieldPanel.isInitialized && shieldPanel.isShown) shieldPanel.refresh()
         if (::dayPanel.isInitialized && dayPanel.isShown) dayPanel.refresh()
         if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.refresh()
+        if (::serverPanel.isInitialized && serverPanel.isShown) serverPanel.refresh()
+        // Połączenie z serwerem: okresowe sprawdzanie przy otwarciu aplikacji
+        // (tylko po dobrowolnym sparowaniu; alarm co ok. 15 min ustawia ServerPoll).
+        ServerLink.maybePollOnOpen(this)
         maybeAutoBackup()
         showPendingScreenPreviewIfAny()
         handler.post(statsTick)
@@ -564,6 +572,7 @@ class MainActivity : Activity(), HudView.Listener {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            serverPanel.isShown -> serverPanel.hide()
             tylkoStarkPanel.isShown -> tylkoStarkPanel.hide()
             findPhonePanel.isShown -> findPhonePanel.hide()
             tvPanel.isShown -> tvPanel.hide()
@@ -622,6 +631,11 @@ class MainActivity : Activity(), HudView.Listener {
                 try { widgetHost.deleteAppWidgetId(id) } catch (_: Exception) {}
                 say("Konfiguracja widżetu anulowana, sir.")
             }
+        }
+        if (requestCode == REQ_SERVER_FILE) {
+            val callback = pendingServerFilePick
+            pendingServerFilePick = null
+            callback?.invoke(if (resultCode == RESULT_OK) data?.data else null)
         }
         if (requestCode == REQ_HOME && !prefs.onboarded) onboard(2)
     }
@@ -702,7 +716,8 @@ class MainActivity : Activity(), HudView.Listener {
             (::effectsPanel.isInitialized && effectsPanel.isShown) ||
             (::tvPanel.isInitialized && tvPanel.isShown) ||
             (::findPhonePanel.isInitialized && findPhonePanel.isShown) ||
-            (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown)
+            (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown) ||
+            (::serverPanel.isInitialized && serverPanel.isShown)
         hud.animationPaused = panelOpen || !resumed
     }
 
@@ -722,6 +737,7 @@ class MainActivity : Activity(), HudView.Listener {
         if (::tvPanel.isInitialized && tvPanel.isShown) tvPanel.hide()
         if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.hide()
         if (::tylkoStarkPanel.isInitialized && tylkoStarkPanel.isShown) tylkoStarkPanel.hide()
+        if (::serverPanel.isInitialized && serverPanel.isShown) serverPanel.hide()
         onPanelVisibilityChanged()
     }
 
@@ -746,6 +762,7 @@ class MainActivity : Activity(), HudView.Listener {
                 "tv" -> tvPanel.show()
                 "findphone" -> findPhonePanel.show()
                 "tylkostark" -> tylkoStarkPanel.show()
+                "server" -> openServerPanel()
             }
         }, 120L)
     }
@@ -772,6 +789,25 @@ class MainActivity : Activity(), HudView.Listener {
     fun openFindPhonePanel() = findPhonePanel.show()
     fun openShadePanel() = shade.show()
     fun openTylkoStarkPanel() = tylkoStarkPanel.show()
+    fun openServerPanel() {
+        if (prefs.biometricLock) authenticateSensitive("Centrum serwera") { serverPanel.show() }
+        else serverPanel.show()
+    }
+
+    // Systemowy picker pliku do wysyłki na serwer (SAF, bez nowych uprawnień).
+    fun pickServerFile(callback: (android.net.Uri?) -> Unit) {
+        pendingServerFilePick = callback
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SERVER_FILE)
+        } catch (_: Exception) {
+            pendingServerFilePick = null
+            say("Nie udało się otworzyć wyboru pliku, sir.")
+        }
+    }
     fun openDrawerPanel() = drawer.show()
     fun refreshLauncherPanel() { if (::launcherPanel.isInitialized && launcherPanel.isShown) launcherPanel.refresh() }
     fun refreshFindPhonePanel() { if (::findPhonePanel.isInitialized && findPhonePanel.isShown) findPhonePanel.refresh() }
@@ -1391,6 +1427,76 @@ class MainActivity : Activity(), HudView.Listener {
 
     // ---------- commands ----------
 
+    // Komendy połączenia z serwerem Stark Control. Uwaga: samo „backup” /
+    // „kopia” nadal oznacza kopię ustawień telefonu (jak dotąd) — backup
+    // serwera wymaga jawnego „backup serwera”.
+    private fun handleServerCommand(low: String, voice: Boolean): Boolean {
+        when (low) {
+            "serwer", "centrum serwera", "panel serwera", "stark control" -> {
+                openServerPanel()
+                return true
+            }
+            "sprawdź serwer", "sprawdz serwer", "status serwera", "jak serwer" -> {
+                sayServerStatus(voice, lastBuildOnly = false)
+                return true
+            }
+            "ostatni build", "ostatni build na serwerze", "jaki ostatni build" -> {
+                sayServerStatus(voice, lastBuildOnly = true)
+                return true
+            }
+            "zbuduj aktualizację", "zbuduj aktualizacje", "zbuduj nowy build" -> {
+                if (!ServerLink.isPaired(this)) {
+                    say("Najpierw sparuj telefon z serwerem w Centrum serwera, sir.", voice)
+                    openServerPanel()
+                } else {
+                    serverPanel.confirmBuild()
+                }
+                return true
+            }
+            "backup serwera", "zrób backup serwera", "zrob backup serwera" -> {
+                if (!ServerLink.isPaired(this)) {
+                    say("Najpierw sparuj telefon z serwerem w Centrum serwera, sir.", voice)
+                    openServerPanel()
+                } else {
+                    serverPanel.confirmServerBackup()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    // Heartbeat w tle i krótka odpowiedź Jarvisa z danymi serwera.
+    private fun sayServerStatus(voice: Boolean, lastBuildOnly: Boolean) {
+        if (!ServerLink.isPaired(this)) {
+            say(
+                "Telefon nie jest sparowany z serwerem, sir. Otwieram Centrum serwera — " +
+                    "kod parowania wygenerujesz w panelu Stark Control, w zakładce Urządzenia.",
+                voice
+            )
+            openServerPanel()
+            return
+        }
+        say("Sprawdzam serwer, sir…")
+        Thread {
+            val message = try {
+                val hb = ServerLink.heartbeat(this)
+                if (lastBuildOnly) ServerLinkLogic.spokenLastBuild(hb)
+                else ServerLinkLogic.spokenSummary(hb, Updater.currentBuild(this), ServerLink.channel(this))
+            } catch (e: Exception) {
+                val cached = if (lastBuildOnly) ServerLink.lastBuildSummary(this)
+                else ServerLink.lastSummary(this)
+                val detail = e.message?.take(160) ?: "brak połączenia"
+                if (cached.isNotBlank()) {
+                    "Nie mogę teraz połączyć się z serwerem ($detail). Ostatnie znane dane: $cached"
+                } else {
+                    "Nie mogę połączyć się z serwerem Stark Control, sir: $detail"
+                }
+            }
+            runOnUiThread { say(message, voice) }
+        }.start()
+    }
+
     /**
      * Commands from the full-HUD package and basic offline actions are handled
      * locally before math, automations or AI, so they never depend on Gemini
@@ -1506,6 +1612,7 @@ class MainActivity : Activity(), HudView.Listener {
         val first = low.substringBefore(' ')
         val rest = cmd.substringAfter(' ', "").trim()
         recordHabit(cmd)
+        if (handleServerCommand(low, voice)) return
         if (handleMegaCommand(cmd, low, rest, voice)) return
         if (handlePackageCommand(cmd, low, rest, voice)) return
         if (Calc.looksLikeMath(cmd)) {
@@ -1959,10 +2066,11 @@ class MainActivity : Activity(), HudView.Listener {
         val now = System.currentTimeMillis()
         if (!manual && now - prefs.lastUpdateCheck < 6 * 3600_000L) return
         prefs.lastUpdateCheck = now
-        if (manual) say("Sprawdzam aktualizacje na serwerze Stark Control, sir...")
+        val channel = ServerLink.channel(this)
+        if (manual) say("Sprawdzam aktualizacje na serwerze Stark Control (kanał $channel), sir...")
         Thread {
             val release = try {
-                Updater.check()
+                Updater.check(channel)
             } catch (_: Exception) {
                 null
             }
@@ -1970,8 +2078,19 @@ class MainActivity : Activity(), HudView.Listener {
             runOnUiThread {
                 if (release == null) {
                     prefs.updateSource = ""
-                    prefs.updateResult = "brak połączenia (Stark Control i GitHub)"
-                    if (manual) say("Nie mogę połączyć się z serwerem aktualizacji ani z GitHubem, sir.")
+                    prefs.updateResult = if (channel == ServerLinkLogic.CHANNEL_BETA) {
+                        "brak manifestu beta na serwerze Stark Control"
+                    } else {
+                        "brak połączenia (Stark Control i GitHub)"
+                    }
+                    if (manual) say(
+                        if (channel == ServerLinkLogic.CHANNEL_BETA) {
+                            "Nie mogę pobrać manifestu beta z serwera Stark Control, sir. " +
+                                "Kanał beta nie przechodzi zapasowo na stable ani GitHub."
+                        } else {
+                            "Nie mogę połączyć się z serwerem aktualizacji ani z GitHubem, sir."
+                        }
+                    )
                     return@runOnUiThread
                 }
                 prefs.updateSource = release.source.label
@@ -2007,7 +2126,7 @@ class MainActivity : Activity(), HudView.Listener {
             append("Dostępna jest nowa wersja #${release.build} (masz #$current).")
             append("\nŹródło: ${release.source.label}")
             if (release.source == UpdateLogic.Source.STARK_CONTROL) {
-                append(" · kanał ${Updater.CHANNEL}")
+                append(" · kanał ${release.channel}")
             }
             if (size.isNotEmpty()) append("\nRozmiar: $size")
             if (release.notes.isNotBlank()) append("\n\n${release.notes}")
@@ -2126,7 +2245,7 @@ class MainActivity : Activity(), HudView.Listener {
         findViewById<View>(R.id.shieldHost).setBackgroundColor(Holo.PANEL)
         findViewById<View>(R.id.permissionsHost).setBackgroundColor(Holo.PANEL)
         findViewById<View>(R.id.protocolsHost).setBackgroundColor(Holo.PANEL)
-        for (id in listOf(R.id.dayHost, R.id.memoryHost, R.id.launcherHost, R.id.securityHost, R.id.screenHost, R.id.effectsHost, R.id.tvHost, R.id.findPhoneHost)) {
+        for (id in listOf(R.id.dayHost, R.id.memoryHost, R.id.launcherHost, R.id.securityHost, R.id.screenHost, R.id.effectsHost, R.id.tvHost, R.id.findPhoneHost, R.id.serverHost)) {
             findViewById<View>(id).setBackgroundColor(Holo.PANEL)
         }
     }
@@ -2221,6 +2340,15 @@ class MainActivity : Activity(), HudView.Listener {
     fun requestLockAdminPublic() = requestLockAdmin()
 
     fun checkUpdatesPublic() = checkUpdates(true)
+    fun checkServerPublic() = sayServerStatus(true, lastBuildOnly = false)
+    fun buildServerUpdatePublic() {
+        if (!ServerLink.isPaired(this)) {
+            say("Najpierw sparuj telefon z serwerem w Centrum serwera, sir.", true)
+            openServerPanel()
+        } else {
+            serverPanel.confirmBuild()
+        }
+    }
 
     fun exportBackup() {
         if (Build.VERSION.SDK_INT < 29) {

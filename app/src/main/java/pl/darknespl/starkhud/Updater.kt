@@ -14,10 +14,16 @@ import java.net.URL
 import java.security.MessageDigest
 
 object Updater {
-    /** Własny serwer aktualizacji Seweryna (Stark Control), kanał stable. */
+    // Własny serwer Seweryna (Stark Control). Jedno źródło adresu dla
+    // aktualizacji i połączenia z serwerem (ServerLink). Domyślny kanał
+    // aktualizacji to stable jak dotąd; beta tylko po jawnym wyborze
+    // użytkownika w Centrum serwera (ServerLink.channel).
     const val SERVER = "https://54-37-223-37.sslip.io"
-    const val MANIFEST_URL = "$SERVER/updates/stark-hud/stable/manifest.json"
     const val CHANNEL = "stable"
+    const val MANIFEST_URL = "$SERVER/updates/stark-hud/stable/manifest.json"
+
+    fun manifestUrl(channel: String?): String =
+        SERVER + ServerLinkLogic.manifestPath(channel)
 
     /** Zapasowe źródło: GitHub Releases (gdy serwer Stark Control nie działa). */
     const val API = "https://api.github.com/repos/Darknespl/stark-launcher/releases/latest"
@@ -28,12 +34,14 @@ object Updater {
         val source: UpdateLogic.Source,
         val notes: String = "",
         val size: Long = 0L,
-        val sha256: String = ""
+        val sha256: String = "",
+        val channel: String = CHANNEL
     )
 
     /** Manifest z serwera Stark Control; rzuca wyjątek, gdy serwer/manifest jest zły. */
-    fun starkControlRelease(): Release {
-        val c = URL(MANIFEST_URL).openConnection() as HttpURLConnection
+    fun starkControlRelease(channel: String = CHANNEL): Release {
+        val selected = ServerLinkLogic.normalizeChannel(channel)
+        val c = URL(manifestUrl(selected)).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 8000
         c.setRequestProperty("Accept", "application/json")
@@ -41,15 +49,18 @@ object Updater {
             val code = c.responseCode
             if (code !in 200..299) throw IllegalStateException("Stark Control: HTTP $code")
             val json = c.inputStream.bufferedReader().use { it.readText() }
-            val manifest = UpdateLogic.parseManifest(json)
-                ?: throw IllegalStateException("Stark Control: nieprawidłowy manifest aktualizacji")
+            val manifest = UpdateLogic.parseManifest(json, selected)
+                ?: throw IllegalStateException(
+                    "Stark Control: nieprawidłowy manifest aktualizacji (kanał $selected)"
+                )
             return Release(
                 build = manifest.build,
                 apkUrl = manifest.packageUrl,
                 source = UpdateLogic.Source.STARK_CONTROL,
                 notes = manifest.notes,
                 size = manifest.size,
-                sha256 = manifest.sha256
+                sha256 = manifest.sha256,
+                channel = selected
             )
         } finally {
             c.disconnect()
@@ -100,14 +111,19 @@ object Updater {
         }
     }
 
-    /**
-     * Główne sprawdzenie aktualizacji: najpierw własny serwer Stark Control,
-     * a gdy jest niedostępny albo manifest jest nieprawidłowy — zapasowy
-     * GitHub. Źródło jest zawsze jawne w wyniku (Release.source).
-     */
-    fun check(): Release {
+    // Główne sprawdzenie aktualizacji w wybranym kanale (domyślnie stable).
+    // Kanał stable: najpierw własny serwer Stark Control, a gdy jest
+    // niedostępny albo manifest jest nieprawidłowy — zapasowy GitHub, jak
+    // dotąd. Kanał beta: tylko manifest beta z serwera; brak manifestu beta
+    // to jawny błąd, a nie cicha instalacja wersji stable/GitHub.
+    // Źródło i kanał są zawsze jawne w wyniku (Release.source/channel).
+    fun check(channel: String = CHANNEL): Release {
+        val selected = ServerLinkLogic.normalizeChannel(channel)
+        if (selected == ServerLinkLogic.CHANNEL_BETA) {
+            return starkControlRelease(selected)
+        }
         val stark = try {
-            starkControlRelease()
+            starkControlRelease(selected)
         } catch (_: Exception) {
             null
         }
@@ -118,9 +134,9 @@ object Updater {
         return github
     }
 
-    fun latestRelease(): Release = check()
+    fun latestRelease(channel: String = CHANNEL): Release = check(channel)
 
-    fun latestBuild(): Int? = check().build
+    fun latestBuild(channel: String = CHANNEL): Int? = check(channel).build
 
     @Suppress("DEPRECATION")
     fun currentBuild(ctx: Context): Int {
@@ -293,7 +309,7 @@ object Updater {
     }
 
     fun downloadAndInstall(ctx: Context, release: Release? = null) {
-        val rel = release ?: check()
+        val rel = release ?: check(ServerLink.channel(ctx))
         val apkFile = downloadApk(ctx, rel)
         val installer = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)

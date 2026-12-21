@@ -201,6 +201,16 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         }
         row("Blokada podwójnym stuknięciem", "›") { a.requestLockAdminPublic() }
 
+        section("SERWER STARK CONTROL")
+        row("Centrum serwera", ServerLink.statusLabel(a)) {
+            hide()
+            a.openServerPanel()
+        }
+        row("Kanał aktualizacji", ServerLink.channel(a).uppercase() + " ›") {
+            hide()
+            a.openServerPanel()
+        }
+
         section("SYSTEM")
         row("Bezpieczeństwo i diagnostyka", "OTWÓRZ ›") {
             hide()
@@ -217,7 +227,7 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         row("Aktualizacje", "SPRAWDŹ ›") { a.checkUpdatesPublic() }
         row(
             "Źródło aktualizacji",
-            (p.updateSource.ifBlank { "Stark Control" }) + " · ${Updater.CHANNEL} ›"
+            (p.updateSource.ifBlank { "Stark Control" }) + " · ${ServerLink.channel(a)} ›"
         ) { a.checkUpdatesPublic() }
         row("Serwer aktualizacji", "54-37-223-37.sslip.io") { a.checkUpdatesPublic() }
         row(

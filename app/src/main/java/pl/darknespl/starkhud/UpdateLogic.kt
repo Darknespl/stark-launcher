@@ -78,17 +78,16 @@ object UpdateLogic {
         return out.toString()
     }
 
-    /**
-     * Parsuje i waliduje manifest Stark Control. Zwraca null, gdy manifest jest
-     * nieprawidłowy (zły projekt/kanał, brak wersji, URL nie-HTTPS, zły SHA256
-     * albo rozmiar) — wtedy updater przechodzi na zapasowy GitHub.
-     */
-    fun parseManifest(json: String): Manifest? {
+    // Parsuje i waliduje manifest Stark Control dla oczekiwanego kanału
+    // (domyślnie stable, jak dotąd; beta tylko po jawnym wyborze w Centrum
+    // serwera). Zwraca null, gdy manifest jest nieprawidłowy (zły
+    // projekt/kanał, brak wersji, URL nie-HTTPS, zły SHA256 albo rozmiar).
+    fun parseManifest(json: String, expectedChannel: String = "stable"): Manifest? {
         if (json.isBlank() || json.length > 64 * 1024) return null
         val project = jsonString(json, "project") ?: return null
         if (project != "stark-hud") return null
         val channel = jsonString(json, "channel") ?: return null
-        if (channel != "stable") return null
+        if (channel != ServerLinkLogic.normalizeChannel(expectedChannel)) return null
         val version = jsonString(json, "version")?.trim().orEmpty()
         val build = parseVersionBuild(version) ?: return null
         if (build <= 0) return null
