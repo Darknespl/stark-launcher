@@ -162,6 +162,8 @@ class ServerPanel(a: MainActivity, host: FrameLayout) :
             }
         }
 
+        automationsSection()
+
         if (!paired) {
             section("PAROWANIE")
             info(
@@ -224,6 +226,43 @@ class ServerPanel(a: MainActivity, host: FrameLayout) :
                 a.say("Odłączono od serwera, sir. Token usunięty z telefonu.")
                 refresh()
             }
+        }
+    }
+
+    // Wejście do ekranu Automatyzacje Jarvisa z Centrum serwera oraz
+    // podgląd reguł przysłanych przez serwer (jeśli je udostępnia).
+    private fun automationsSection() {
+        section("AUTOMATYZACJE JARVISA")
+        row("Automatyzacje Jarvisa", "${a.activeRules()} aktywnych ›") {
+            hide()
+            a.openAutomationsPanel()
+        }
+        val serverRules = if (ServerLink.isPaired(a)) {
+            hb?.automations ?: ServerLink.lastServerAutomations(a)
+        } else {
+            emptyList()
+        }
+        if (!ServerLink.isPaired(a)) {
+            info(
+                "Reguły telefonu (poranny briefing, przypomnienie o kopii, " +
+                    "niska bateria) działają bez parowania. Po sparowaniu dojdą " +
+                    "polecenia i alerty z serwera."
+            )
+        } else if (serverRules.isEmpty()) {
+            info(
+                "Serwer nie przysłał listy reguł automatyzacji — działają reguły " +
+                    "telefonu z ekranu Automatyzacje Jarvisa. Polecenia automatyzacji " +
+                    "z panelu (poranny briefing, wieczorne przypomnienie o kopii, " +
+                    "alerty serwera/buildów) telefon obsługuje przy okresowym sprawdzeniu."
+            )
+        } else {
+            for (rule in serverRules.take(10)) {
+                row(rule.name, if (rule.enabled) "WŁ." else "WYŁ.") {
+                    hide()
+                    a.openAutomationsPanel()
+                }
+            }
+            info("Reguły serwerowe włączasz i wyłączasz w panelu Stark Control.")
         }
     }
 

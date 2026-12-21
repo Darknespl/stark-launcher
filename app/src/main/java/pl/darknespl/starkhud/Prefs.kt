@@ -344,6 +344,64 @@ class Prefs(ctx: Context) {
         get() = p.getString("eveningBriefDay", "") ?: ""
         set(v) = p.edit().putString("eveningBriefDay", v).apply()
 
+    // ---------- Automatyzacje Jarvisa (reguły telefonu) ----------
+    // Nowe reguły są domyślnie WYŁĄCZONE, także po aktualizacji aplikacji:
+    // włącza je dopiero użytkownik w ekranie Automatyzacje Jarvisa.
+    // Ustawienia jadą w kopii ustawień jak inne preferencje; hasła kopii
+    // tu nie ma i nigdy nie będzie.
+
+    var autoMorningEnabled: Boolean
+        get() = p.getBoolean("autoMorningEnabled", false)
+        set(v) = p.edit().putBoolean("autoMorningEnabled", v).apply()
+
+    var autoMorningTime: String
+        get() = AutomationLogic.timeOrDefault(
+            p.getString("autoMorningTime", null), AutomationLogic.DEFAULT_MORNING_TIME
+        )
+        set(v) = p.edit().putString(
+            "autoMorningTime",
+            AutomationLogic.timeOrDefault(v, AutomationLogic.DEFAULT_MORNING_TIME)
+        ).apply()
+
+    var autoEveningBackupEnabled: Boolean
+        get() = p.getBoolean("autoEveningBackupEnabled", false)
+        set(v) = p.edit().putBoolean("autoEveningBackupEnabled", v).apply()
+
+    var autoEveningBackupTime: String
+        get() = AutomationLogic.timeOrDefault(
+            p.getString("autoEveningBackupTime", null), AutomationLogic.DEFAULT_EVENING_TIME
+        )
+        set(v) = p.edit().putString(
+            "autoEveningBackupTime",
+            AutomationLogic.timeOrDefault(v, AutomationLogic.DEFAULT_EVENING_TIME)
+        ).apply()
+
+    var autoLowBatteryEnabled: Boolean
+        get() = p.getBoolean("autoLowBatteryEnabled", false)
+        set(v) = p.edit().putBoolean("autoLowBatteryEnabled", v).apply()
+
+    var autoLowBatteryThreshold: Int
+        get() = AutomationLogic.normalizeThreshold(
+            p.getInt("autoLowBatteryThreshold", AutomationLogic.DEFAULT_BATTERY_THRESHOLD)
+        )
+        set(v) = p.edit().putInt(
+            "autoLowBatteryThreshold", AutomationLogic.normalizeThreshold(v)
+        ).apply()
+
+    // Stan wykonania (ochrona przed podwójnym odpaleniem tego samego dnia
+    // i przed spamem propozycji baterii w jednym cyklu rozładowania).
+    var autoMorningLastDay: String
+        get() = p.getString("autoMorningLastDay", "") ?: ""
+        set(v) = p.edit().putString("autoMorningLastDay", v).apply()
+
+    var autoEveningBackupLastDay: String
+        get() = p.getString("autoEveningBackupLastDay", "") ?: ""
+        set(v) = p.edit().putString("autoEveningBackupLastDay", v).apply()
+
+    var autoBatteryNotified: Boolean
+        get() = p.getBoolean("autoBatteryNotified", false)
+        set(v) = p.edit().putBoolean("autoBatteryNotified", v).apply()
+
     var habitLearning: Boolean
         get() = p.getBoolean("habitLearning", true)
         set(v) = p.edit().putBoolean("habitLearning", v).apply()

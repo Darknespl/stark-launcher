@@ -186,9 +186,9 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         }
         row("Poranny briefing", onOff(p.morningBriefing)) { p.morningBriefing = !p.morningBriefing }
         row("Wieczorny briefing", onOff(p.eveningBriefing)) { p.eveningBriefing = !p.eveningBriefing }
-        row("Automatyzacje", "${a.activeRules()} aktywnych ›") {
+        row("Automatyzacje Jarvisa", "${a.activeRules()} aktywnych ›") {
             hide()
-            a.showAutomations()
+            a.openAutomationsPanel()
         }
         row("Proaktywny J.A.R.V.I.S.", onOff(p.proactive)) { p.proactive = !p.proactive }
         row("Nasłuch „Jarvis” (przy ładowaniu)", onOff(p.wakeWord)) { a.toggleWake() }
@@ -209,6 +209,10 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
         row("Kanał aktualizacji", ServerLink.channel(a).uppercase() + " ›") {
             hide()
             a.openServerPanel()
+        }
+        row("Automatyzacje Jarvisa", "${a.activeRules()} aktywnych ›") {
+            hide()
+            a.openAutomationsPanel()
         }
 
         section("SYSTEM")

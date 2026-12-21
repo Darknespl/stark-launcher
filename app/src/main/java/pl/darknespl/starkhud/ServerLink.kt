@@ -262,6 +262,8 @@ object ServerLink {
             .remove("notice_build")
             .remove("notice_failed_key")
             .remove("notice_disk")
+            .remove("notice_alert_keys")
+            .remove("server_automations")
             .remove("handled_commands")
             .apply()
         Journal.add(ctx, "JARVIS", "Odłączono telefon od serwera Stark Control (token usunięty lokalnie).")
@@ -289,7 +291,7 @@ object ServerLink {
                 throw e
             }
             onHeartbeatSuccess(app, hb)
-            executeCommands(app, hb.commands)
+            executeCommands(app, hb)
             return hb
         }
     }
@@ -300,7 +302,8 @@ object ServerLink {
             serverOnline = if (p.contains("notice_online")) p.getBoolean("notice_online", false) else null,
             notifiedBuild = p.getInt("notice_build", 0),
             failedBuildKey = p.getString("notice_failed_key", "").orEmpty(),
-            diskAlertActive = p.getBoolean("notice_disk", false)
+            diskAlertActive = p.getBoolean("notice_disk", false),
+            alertKeys = p.getString("notice_alert_keys", "").orEmpty()
         )
     }
 
@@ -311,6 +314,7 @@ object ServerLink {
         e.putInt("notice_build", state.notifiedBuild)
             .putString("notice_failed_key", state.failedBuildKey)
             .putBoolean("notice_disk", state.diskAlertActive)
+            .putString("notice_alert_keys", state.alertKeys)
             .apply()
     }
 
@@ -345,8 +349,34 @@ object ServerLink {
             e.putLong("poll_interval_sec", hb.pollIntervalSeconds.coerceIn(900L, 3600L))
         }
         hb.sync?.let { e.putLong("sync_server_revision", it.revision) }
+        // Lista reguł automatyzacji z serwera (jeśli serwer ją udostępnia)
+        // do pokazania w ekranie Automatyzacje Jarvisa także offline.
+        val automationsJson = org.json.JSONArray()
+        for (rule in hb.automations) {
+            automationsJson.put(
+                JSONObject()
+                    .put("id", rule.id)
+                    .put("name", rule.name)
+                    .put("type", rule.type)
+                    .put("enabled", rule.enabled)
+                    .put("schedule", rule.schedule)
+                    .put("description", rule.description)
+                    .put("last_run", rule.lastRun)
+                    .put("next_run", rule.nextRun)
+            )
+        }
+        e.putString("server_automations", automationsJson.toString())
         e.apply()
         ServerPoll.schedule(ctx)
+    }
+
+    // Ostatnia znana lista reguł automatyzacji z serwera (pusta, gdy serwer
+    // jej nie udostępnia albo telefon nie jest sparowany).
+    fun lastServerAutomations(ctx: Context): List<ServerLinkLogic.ServerAutomation> {
+        val raw = prefs(ctx).getString("server_automations", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val parsed = JsonMini.parse(raw) as? List<*> ?: return emptyList()
+        return ServerLinkLogic.parseAutomations(parsed)
     }
 
     private fun onHeartbeatFailure(ctx: Context, error: Exception) {
@@ -372,7 +402,7 @@ object ServerLink {
                     190
                 )
             }
-            saveNoticeState(ctx, ServerLinkLogic.NoticeState(false, state.notifiedBuild, state.failedBuildKey, state.diskAlertActive))
+            saveNoticeState(ctx, ServerLinkLogic.NoticeState(false, state.notifiedBuild, state.failedBuildKey, state.diskAlertActive, state.alertKeys))
             return
         }
         val snapshot = ServerLinkLogic.NoticeSnapshot(
@@ -419,8 +449,8 @@ object ServerLink {
         }
     }
 
-    private fun executeCommands(ctx: Context, commands: List<ServerLinkLogic.ServerCommand>) {
-        for (command in commands) {
+    private fun executeCommands(ctx: Context, hb: ServerLinkLogic.Heartbeat) {
+        for (command in hb.commands) {
             if (command.status.lowercase() in setOf("done", "failed", "completed")) continue
             if (command.id in handledCommandIds(ctx)) {
                 ack(ctx, command.id, "done", "Polecenie już wykonane wcześniej na telefonie.")
@@ -457,6 +487,54 @@ object ServerLink {
                             1700 + (command.id.hashCode() and 0xFF)
                         )
                         detail = "Oczekuje na hasło użytkownika w Centrum serwera (hasło nie jest przechowywane na telefonie)."
+                    }
+                    ServerLinkLogic.CommandKind.MORNING_BRIEFING -> {
+                        // Poranny briefing z automatyzacji serwera: treść z
+                        // polecenia (jeśli jest) plus lokalne dane telefonu.
+                        // Powiadomienia z serwera są domyślnie włączone;
+                        // wyłączony przełącznik w Centrum serwera je wstrzymuje.
+                        if (!notificationsEnabled(ctx)) {
+                            detail = "Pominięto: powiadomienia z serwera są wyłączone w Centrum serwera."
+                        } else {
+                            val body = JarvisAutomations.briefingBody(ctx, command.message)
+                            ServerPoll.notify(
+                                ctx, "Poranny briefing Jarvisa", body,
+                                JarvisAutomations.NOTIF_MORNING, panel = "automations"
+                            )
+                            detail = "Pokazano poranny briefing na telefonie."
+                        }
+                    }
+                    ServerLinkLogic.CommandKind.BACKUP_REMINDER -> {
+                        // Wieczorne przypomnienie o kopii ustawień. Hasła
+                        // kopii nigdy nie przechowujemy, więc automatyzacja
+                        // tylko przypomina; wysyłka wymaga hasła użytkownika
+                        // w Centrum serwera.
+                        if (!notificationsEnabled(ctx)) {
+                            detail = "Pominięto: powiadomienia z serwera są wyłączone w Centrum serwera."
+                        } else {
+                            val body = JarvisAutomations.backupReminderBody(ctx, command.message)
+                            ServerPoll.notify(
+                                ctx, "Kopia ustawień — przypomnienie Jarvisa", body,
+                                JarvisAutomations.NOTIF_EVENING, panel = "server"
+                            )
+                            detail = "Pokazano przypomnienie o kopii; wysyłka wymaga hasła użytkownika w Centrum serwera (hasło nie jest przechowywane)."
+                        }
+                    }
+                    ServerLinkLogic.CommandKind.SERVER_ALERT -> {
+                        // Alert serwera/buildu z automatyzacji jako
+                        // powiadomienie HUD; klik otwiera Centrum serwera.
+                        if (!notificationsEnabled(ctx)) {
+                            detail = "Pominięto: powiadomienia z serwera są wyłączone w Centrum serwera."
+                        } else {
+                            val text = command.message.ifBlank {
+                                "Alert z serwera Stark Control, sir. Szczegóły w Centrum serwera."
+                            }
+                            ServerPoll.notify(
+                                ctx, "Alert serwera Stark", text,
+                                1800 + (command.id.hashCode() and 0xFF), panel = "server"
+                            )
+                            detail = "Pokazano alert serwera na telefonie."
+                        }
                     }
                     ServerLinkLogic.CommandKind.STATUS -> {
                         detail = "Stark HUD ${hudVersion(ctx)}, bateria ${batteryPercent(ctx)}%, " +
