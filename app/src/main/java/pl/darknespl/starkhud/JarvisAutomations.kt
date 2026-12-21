@@ -191,7 +191,7 @@ object JarvisAutomations {
 
     // Systemowe ustawienia oszczędzania baterii. Gdy producent ich nie
     // udostępnia, wywołujący łapie wyjątek startActivity i otwiera ogólny
-    // ekran baterii (ACTION_POWER_USAGE_SUMMARY).
+    // ekran baterii (android.intent.action.POWER_USAGE_SUMMARY).
     fun batterySettingsIntent(): Intent = Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
 
     // ---------- wykonanie reguł ----------

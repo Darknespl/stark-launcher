@@ -3397,7 +3397,7 @@ class MainActivity : Activity(), HudView.Listener {
     fun openBatterySettings() {
         val intents = listOf(
             JarvisAutomations.batterySettingsIntent(),
-            Intent(Settings.ACTION_POWER_USAGE_SUMMARY),
+            Intent("android.intent.action.POWER_USAGE_SUMMARY"),
             Intent(Settings.ACTION_SETTINGS)
         )
         for (intent in intents) {
