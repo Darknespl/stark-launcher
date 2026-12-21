@@ -462,8 +462,23 @@ object ServerLink {
                 when (ServerLinkLogic.classifyCommand(command.type)) {
                     ServerLinkLogic.CommandKind.NOTIFY -> {
                         val text = command.message.ifBlank { "Wiadomość z panelu Stark Control." }
-                        ServerPoll.notify(ctx, "Wiadomość z panelu Stark Control", text, 200 + (command.id.hashCode() and 0x3FF))
-                        detail = "Pokazano powiadomienie na telefonie."
+                        // Powiadomienia automatyzacji serwera (briefing,
+                        // przypomnienie o kopii, alerty, buildy) respektują
+                        // przełącznik powiadomień z serwera i otwierają
+                        // właściwy panel; ręczna wiadomość z panelu działa
+                        // jak dotąd.
+                        if (ServerLinkLogic.isAutomationNotify(text) &&
+                            !notificationsEnabled(ctx)
+                        ) {
+                            detail = "Pominięto: powiadomienia z serwera są wyłączone w Centrum serwera."
+                        } else {
+                            val (title, panel) = ServerLinkLogic.notifyPresentation(text)
+                            ServerPoll.notify(
+                                ctx, title, text,
+                                200 + (command.id.hashCode() and 0x3FF), panel = panel
+                            )
+                            detail = "Pokazano powiadomienie na telefonie."
+                        }
                     }
                     ServerLinkLogic.CommandKind.CHECK_UPDATE -> {
                         val release = Updater.check(channel(ctx))

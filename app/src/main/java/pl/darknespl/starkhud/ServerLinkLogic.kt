@@ -453,6 +453,33 @@ object ServerLinkLogic {
         }
     }
 
+    // Silnik reguł Stark Control wysyła akcje jako polecenia "notify"
+    // z gotową treścią (np. "Jarvis, poranny briefing: ..."). Rozpoznajemy
+    // je po treści, żeby powiadomienie HUD miało właściwy tytuł i otwierało
+    // właściwy panel, a przełącznik powiadomień z serwera je wstrzymywał.
+    // Ręczna wiadomość z panelu (bez prefiksu automatyzacji) działa jak dotąd.
+    fun isAutomationNotify(message: String): Boolean {
+        val text = message.trim().lowercase()
+        return text.startsWith("jarvis:") || text.startsWith("jarvis,") ||
+            text.startsWith("[test] jarvis")
+    }
+
+    // Tytuł powiadomienia i panel po kliknięciu dla polecenia "notify".
+    fun notifyPresentation(message: String): Pair<String, String> {
+        val text = message.lowercase()
+        return when {
+            "poranny briefing" in text -> "Poranny briefing Jarvisa" to "automations"
+            "przypomnienie o kopii" in text ->
+                "Kopia ustawień — przypomnienie Jarvisa" to "server"
+            "alert serwera" in text -> "Alert serwera Stark" to "server"
+            "build stark hud padł" in text -> "Build na serwerze padł" to "server"
+            "nowy stark hud" in text -> "Nowy build Stark HUD" to "server"
+            "niska bateria" in text || "bateria telefonu" in text ->
+                "Niska bateria — Jarvis" to "automations"
+            else -> "Wiadomość z panelu Stark Control" to "server"
+        }
+    }
+
     // ---------- decyzje o powiadomieniach (bez duplikatów) ----------
 
     enum class NoticeKind {

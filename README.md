@@ -237,13 +237,20 @@ w Centrum serwera i na ekranie automatyzacji): nowy i padnięty build,
 niedostępność i powrót serwera, mało dysku oraz alerty serwera/buildów
 jako powiadomienia HUD, bez duplikatów przy kolejnych sprawdzeniach.
 Polecenia automatyzacji z panelu Stark Control docierają przy okresowym
-sprawdzeniu co ok. 15 minut (to nie jest push) i mają kanoniczne typy
-`morning_briefing` (poranny briefing), `evening_backup_reminder`
-(wieczorne przypomnienie o kopii ustawień) i `server_alert` (alert
-serwera/buildu); telefon przyjmuje też aliasy i prefiks `automation_`.
-Reguły zdefiniowane na serwerze włączasz i wyłączasz w panelu Stark
-Control — telefon pokazuje ich stan na ekranie automatyzacji, a gdy
-serwer nie przysyła listy reguł, działają reguły telefonu.
+sprawdzeniu co ok. 15 minut (to nie jest push). Silnik reguł serwera
+wysyła je jako powiadomienia `notify` z gotową treścią (poranny briefing,
+wieczorne przypomnienie o kopii, alerty i buildy) — telefon rozpoznaje je
+i pokazuje z właściwym tytułem oraz panelem po kliknięciu, a przełącznik
+powiadomień z serwera je wstrzymuje. Telefon obsługuje też bezpośrednie
+typy poleceń `morning_briefing`, `evening_backup_reminder` i
+`server_alert` (z aliasami i prefiksem `automation_`).
+Reguły zdefiniowane na serwerze włączasz i wyłączasz w Stark Control
+(panel WWW albo aplikacja → Automatyzacje); na serwerze powiadomienia o
+buildach i alertach są domyślnie włączone, a briefing i przypomnienie o
+kopii domyślnie wyłączone. Włącz briefing i przypomnienie tylko w jednym
+miejscu — na telefonie albo na serwerze — żeby nie przychodziły
+podwójnie. Gdy serwer przyśle listę reguł w heartbeat (`automations`),
+telefon pokazuje ich stan na ekranie automatyzacji.
 
 ### Stały podpis APK i jednorazowa migracja
 

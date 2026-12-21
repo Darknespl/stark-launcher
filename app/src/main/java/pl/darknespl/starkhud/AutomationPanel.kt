@@ -209,10 +209,14 @@ class AutomationPanel(a: MainActivity, host: FrameLayout) :
             val serverRules = ServerLink.lastServerAutomations(a)
             if (serverRules.isEmpty()) {
                 info(
-                    "Serwer nie przysłał listy reguł automatyzacji (starszy " +
-                        "Stark Control albo brak reguł na serwerze). Polecenia " +
-                        "automatyzacji i alerty nadal są obsługiwane, a reguły " +
-                        "telefonu ustawiasz powyżej."
+                    "Serwer nie przysłał listy reguł w heartbeat, więc ich stanu " +
+                        "tu nie widać. Reguły serwerowe ustawiasz w Stark Control " +
+                        "(panel WWW albo aplikacja → Automatyzacje): powiadomienia " +
+                        "o buildach i alertach są tam domyślnie włączone, a poranny " +
+                        "briefing i wieczorne przypomnienie o kopii domyślnie " +
+                        "wyłączone. Włącz briefing i przypomnienie tylko w jednym " +
+                        "miejscu — na telefonie albo na serwerze — żeby nie " +
+                        "przychodziły podwójnie."
                 )
             } else {
                 for (rule in serverRules) {

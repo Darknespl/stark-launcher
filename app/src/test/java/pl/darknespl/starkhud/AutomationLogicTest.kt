@@ -240,6 +240,34 @@ class AutomationLogicTest {
         assertTrue(old != null && old.automations.isEmpty())
     }
 
+    @Test
+    fun automationNotifyMessagesGetProperTitleAndPanel() {
+        // Treści dokładnie w formacie silnika reguł Stark Control.
+        assertTrue(ServerLinkLogic.isAutomationNotify("Jarvis, poranny briefing: serwer OK."))
+        assertTrue(ServerLinkLogic.isAutomationNotify("Jarvis: alert serwera — dysk"))
+        assertTrue(ServerLinkLogic.isAutomationNotify("[Test] Jarvis, poranny briefing: x"))
+        assertFalse(ServerLinkLogic.isAutomationNotify("Cześć, to ja z panelu"))
+
+        assertEquals(
+            "Poranny briefing Jarvisa" to "automations",
+            ServerLinkLogic.notifyPresentation("Jarvis, poranny briefing: serwer OK, bateria 80%.")
+        )
+        assertEquals(
+            "Kopia ustawień — przypomnienie Jarvisa" to "server",
+            ServerLinkLogic.notifyPresentation(
+                "Jarvis: wieczorne przypomnienie o kopii, sir (brak kopii sync na serwerze)."
+            )
+        )
+        assertEquals(
+            "Alert serwera Stark" to "server",
+            ServerLinkLogic.notifyPresentation("Jarvis: alert serwera — Certyfikat wygasa")
+        )
+        assertEquals(
+            "Wiadomość z panelu Stark Control" to "server",
+            ServerLinkLogic.notifyPresentation("Dowolna wiadomość")
+        )
+    }
+
     // ---------- alerty serwera jako powiadomienia, bez duplikatów ----------
 
     @Test
