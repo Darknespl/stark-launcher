@@ -226,6 +226,7 @@ object ServerLinkLogic {
             status = o.str("status"),
             startedAt = o.str("started_at"),
             buildNumber = o.intOrNull("build_number")
+                ?: UpdateLogic.parseVersionBuild(o.str("build_number"))
                 ?: UpdateLogic.parseVersionBuild(o.str("version")),
             publish = publish
         )
