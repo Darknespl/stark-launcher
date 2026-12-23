@@ -129,7 +129,7 @@ Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
 
 Aktualizacje: aplikacja sprawdza najpierw własny serwer **Stark Control**
 (kanał `stable`, manifest
-`https://54-37-223-37.sslip.io/updates/stark-hud/stable/manifest.json`)
+`https://193-31-28-67.sslip.io/updates/stark-hud/stable/manifest.json`)
 i proponuje instalację nowszego builda. Pobrany APK jest weryfikowany
 rozmiarem i sumą SHA256 z manifestu przed przekazaniem do instalatora.
 Stark Control jest źródłem głównym zawsze, gdy manifest jest osiągalny
@@ -154,7 +154,7 @@ Publikowanie nowej wersji na własnym serwerze: po wydaniu builda w GitHub
 Actions wgraj APK w panelu Stark Control jako wydanie projektu `stark-hud`,
 kanał `stable`, wersja `build-N` (np. `build-76`) i opublikuj je. Bez tego
 manifest będzie wskazywał poprzedni build. Uwaga: adres `sslip.io` jest
-tymczasowy, a testowy VPS wygasa 2026-12-26 (odnawianie ręczne) — po
+tymczasowy (serwer Stark Control działa na VPS DeinServerHost) — po
 przepięciu na własną domenę trzeba zaktualizować adres serwera w aplikacji;
 do tego czasu zapasowy GitHub chroni aktualizacje przed awarią serwera.
 

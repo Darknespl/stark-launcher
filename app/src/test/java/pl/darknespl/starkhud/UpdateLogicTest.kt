@@ -13,7 +13,7 @@ class UpdateLogicTest {
 
     private fun manifestJson(
         version: String = "build-75",
-        url: String = "https://54-37-223-37.sslip.io/updates/stark-hud/stable/package",
+        url: String = "https://193-31-28-67.sslip.io/updates/stark-hud/stable/package",
         sha256: String = sha,
         size: Long = 38662999,
         project: String = "stark-hud",
@@ -52,7 +52,7 @@ class UpdateLogicTest {
         assertNull(UpdateLogic.parseManifest(manifestJson(project = "stark-os")))
         assertNull(UpdateLogic.parseManifest(manifestJson(channel = "beta")))
         assertNull(UpdateLogic.parseManifest(manifestJson(version = "najnowsza")))
-        assertNull(UpdateLogic.parseManifest(manifestJson(url = "http://54-37-223-37.sslip.io/package")))
+        assertNull(UpdateLogic.parseManifest(manifestJson(url = "http://193-31-28-67.sslip.io/package")))
         assertNull(UpdateLogic.parseManifest(manifestJson(sha256 = "abc")))
         assertNull(UpdateLogic.parseManifest(manifestJson(size = 0)))
         assertNull(UpdateLogic.parseManifest(manifestJson(size = -5)))
@@ -184,8 +184,8 @@ class UpdateLogicTest {
 
     @Test
     fun httpsUrlValidation() {
-        assertTrue(UpdateLogic.isHttpsUrl("https://54-37-223-37.sslip.io/updates/stark-hud/stable/package"))
-        assertFalse(UpdateLogic.isHttpsUrl("http://54-37-223-37.sslip.io/package"))
+        assertTrue(UpdateLogic.isHttpsUrl("https://193-31-28-67.sslip.io/updates/stark-hud/stable/package"))
+        assertFalse(UpdateLogic.isHttpsUrl("http://193-31-28-67.sslip.io/package"))
         assertFalse(UpdateLogic.isHttpsUrl("https://"))
         assertFalse(UpdateLogic.isHttpsUrl(""))
     }
