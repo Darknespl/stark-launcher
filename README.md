@@ -111,6 +111,22 @@ Keystore i nie trafia do kopii zapasowej ani eksportu ustawień.
   lub klaśnięcia, pokazuje stałe powiadomienie, ma kalibrację/test i działa
   wyłącznie lokalnie.
 
+## Jarvis Core na serwerze (ekran JARVIS)
+
+Przycisk **„◉ J.A.R.V.I.S. CORE — ROZMOWA”** w doku na pierwszym ekranie HUD
+otwiera rozmowę głosową i tekstową z Jarvis Core działającym na własnym
+serwerze (panel `/jarvis/`, API `/jarvis/api/chat|stt|tts|history|status`):
+nagrywanie z mikrofonu → rozpoznawanie mowy na serwerze → odpowiedź →
+głos Gemini TTS z serwera (zapasowo głos telefonu). Ekran pokazuje stany
+SŁUCHAM/MYŚLĘ/MÓWIĘ, historię rozmowy i szybkie komendy STATUS/BRIEFING/
+BATERIA/MALINKA.
+
+Autoryzacja: Jarvis Core ma **własne tokeny** — token urządzenia Stark
+Control tu nie działa. Raz wygeneruj token w panelu Jarvisa na serwerze
+(USTAWIENIA → „TOKEN DLA TELEFONU/MALINKI”) i wklej go na ekranie JARVIS.
+Token zapisuje się tylko w telefonie, zaszyfrowany kluczem Android Keystore,
+poza eksportem i kopiami ustawień; w kodzie aplikacji nie ma żadnych tokenów.
+
 ## Wymagania
 
 - Android 8.0 (API 26) lub nowszy, procesor ARM64 (`arm64-v8a`)

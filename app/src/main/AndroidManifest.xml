@@ -140,6 +140,14 @@
             android:theme="@style/Hud" />
 
 
+        <!-- Rozmowa z Jarvis Core na serwerze (ekran JARVIS z doku HUD-a). -->
+        <activity
+            android:name=".JarvisActivity"
+            android:exported="false"
+            android:label="J.A.R.V.I.S."
+            android:screenOrientation="portrait"
+            android:theme="@style/Hud"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".LiveActivity"
             android:exported="false"
