@@ -237,7 +237,7 @@ class Options(private val a: MainActivity, private val host: FrameLayout) {
             "Źródło aktualizacji",
             (p.updateSource.ifBlank { "Stark Control" }) + " · ${ServerLink.channel(a)} ›"
         ) { a.checkUpdatesPublic() }
-        row("Serwer aktualizacji", "54-37-223-37.sslip.io") { a.checkUpdatesPublic() }
+        row("Serwer aktualizacji", "193-31-28-67.sslip.io") { a.checkUpdatesPublic() }
         row(
             "Ostatnie sprawdzenie",
             if (p.lastUpdateCheck > 0) {

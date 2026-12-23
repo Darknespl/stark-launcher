@@ -18,7 +18,7 @@ object Updater {
     // aktualizacji i połączenia z serwerem (ServerLink). Domyślny kanał
     // aktualizacji to stable jak dotąd; beta tylko po jawnym wyborze
     // użytkownika w Centrum serwera (ServerLink.channel).
-    const val SERVER = "https://54-37-223-37.sslip.io"
+    const val SERVER = "https://193-31-28-67.sslip.io"
     const val CHANNEL = "stable"
     const val MANIFEST_URL = "$SERVER/updates/stark-hud/stable/manifest.json"
 
