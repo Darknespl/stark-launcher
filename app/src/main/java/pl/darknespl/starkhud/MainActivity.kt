@@ -402,6 +402,10 @@ class MainActivity : Activity(), HudView.Listener {
             }
         }
         findViewById<View>(R.id.mic).setOnClickListener { startConversation() }
+        // Widoczne wejście do rozmowy z Jarvis Core na serwerze (pierwszy ekran).
+        findViewById<View>(R.id.jarvisCore).setOnClickListener {
+            startActivity(Intent(this, JarvisActivity::class.java))
+        }
         input.setOnFocusChangeListener { _, has ->
             if (has && input.text.isNullOrBlank()) {
                 handler.postDelayed({ if (input.hasFocus() && input.text.isNullOrBlank()) showQuickCommands() }, 50)
@@ -2259,6 +2263,10 @@ class MainActivity : Activity(), HudView.Listener {
         input.setTextColor(Holo.WHITE)
         input.setHintTextColor(Holo.LINE)
         findViewById<TextView>(R.id.prompt).setTextColor(Holo.CYAN)
+        findViewById<TextView>(R.id.jarvisCore).apply {
+            setTextColor(Holo.CYAN)
+            typeface = Fonts.display
+        }
         musicState.setTextColor(Holo.SOFT)
         for (id in listOf(R.id.musicPrev, R.id.musicPlay, R.id.musicNext, R.id.mic)) {
             findViewById<ImageView>(id).setColorFilter(Holo.CYAN, PorterDuff.Mode.SRC_IN)
